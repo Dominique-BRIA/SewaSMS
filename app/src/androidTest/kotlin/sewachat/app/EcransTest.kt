@@ -208,7 +208,7 @@ class EcransTest {
     @Test fun ecrireAUnNouveauNumero() {
         val nouveau = "+237671000006"
         aller(Ecran.NouveauMessage)
-        ecran.onNode(hasSetTextAction()).performTextInput("671000006")
+        ecran.onNode(hasSetTextAction()).performTextInput("+237 6 71 00 00 06")
         attendre("Écrire à ce numéro")
         ecran.onNodeWithText("Écrire à ce numéro").performClick()
         attendre("Le premier message coûte 1 SMS de plus")

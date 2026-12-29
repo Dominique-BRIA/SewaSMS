@@ -117,7 +117,8 @@ private fun LigneContact(nom: String, detail: String, ouvrir: () -> Unit) = Row(
     Avatar(nom)
     Column(Modifier.weight(1f).padding(start = 12.dp)) {
         Text(nom, style = Style.fort, color = couleurs.texte, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(detail, style = Style.moyen, color = couleurs.secondaire, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // Un contact sans nom porte déjà son numéro.
+        if (detail != nom) Text(detail, style = Style.moyen, color = couleurs.secondaire, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
