@@ -1,8 +1,12 @@
 package sewachat.app
 
 import android.graphics.BitmapFactory
+import android.os.Process
+import android.os.SystemClock
+import android.telephony.SmsMessage
 import android.util.Log
 import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -11,17 +15,46 @@ import org.junit.Before
 import org.junit.Test
 import sewachat.codec.Codec
 import sewachat.protocole.*
+import sewachat.transport.EmetteurSms
+import java.io.ByteArrayOutputStream
 
 /**
  * Deux téléphones virtuels s'écrivent par de vrais SMS. Lancé par scripts/essais-liaison.sh :
- * chaque téléphone reçoit son rôle et le numéro de l'autre en paramètres.
+ * chaque téléphone reçoit son numéro et celui de l'autre en paramètres.
  */
 class LiaisonTest {
     private val parametres = InstrumentationRegistry.getArguments()
     private val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as App
     private val autre get() = parametres.getString("autre")!!
 
-    @Before fun seulementADeux() = assumeTrue(parametres.getString("autre") != null)
+    @Before fun seulementADeux() {
+        assumeTrue(parametres.getString("autre") != null)
+        val moi = parametres.getString("moi")!!
+        EmetteurSms.temoin = { Log.i("Relais", livraison(it, moi)) }
+    }
+
+    @After fun terminer() {
+        EmetteurSms.temoin = null
+    }
+
+    /** Le SMS confié au réseau, tel que le modem du destinataire le recevrait : seul l'en-tête change. */
+    private fun livraison(sms: SmsSortant, moi: String): String {
+        val p = (if (sms.transport == Transport.BINAIRE) SmsMessage.getSubmitPdu(null, sms.numero, Transport.PORT, sms.octets, false)
+        else SmsMessage.getSubmitPdu(null, sms.numero, Transport.versTexte(sms.transport, sms.octets), false)).encodedMessage
+        check(p[0].toInt() and 0x18 == 0) { "durée de validité inattendue" }
+        val suite = 4 + (p[2] + 1) / 2
+        val o = ByteArrayOutputStream()
+        o.write(0)
+        o.write(p[0].toInt() and 0x40 or 0x04)
+        val chiffres = moi.removePrefix("+")
+        o.write(chiffres.length)
+        o.write(0x91)
+        chiffres.padEnd((chiffres.length + 1) / 2 * 2, 'F').chunked(2).forEach { o.write(it.reversed().toInt(16)) }
+        o.write(p, suite, 2)
+        o.write(byteArrayOf(0x62, 0x21, 0x92.toByte(), 0x21, 0, 0, 0))
+        o.write(p, suite + 2, p.size - suite - 2)
+        return o.toByteArray().joinToString("") { "%02X".format(it) }
+    }
 
     private fun attendre(quoi: String, secondes: Int, condition: () -> Boolean): Boolean {
         val fin = System.currentTimeMillis() + secondes * 1000L
@@ -85,10 +118,20 @@ class LiaisonTest {
         Log.i("Liaison", "CODE ${app.codeSync(autre)}")
     }
 
-    /** Lancé seul, une fois l'application de l'autre téléphone arrêtée : elle doit se réveiller et répondre. */
-    @Test fun autreEndormi() {
+    /** Envoie un texte pendant que l'application de l'autre téléphone est arrêtée. */
+    @Test fun ecrireAuTelephoneEndormi() {
         val id = app.moteur.envoyerTexte(autre, "Réveil")!!
-        exiger("texte reçu, application fermée", 120) { etat(id) == EtatMessage.RECU }
+        exiger("texte envoyé", 60) { etat(id) == EtatMessage.EN_COURS }
+        Thread.sleep(3000)
+    }
+
+    /** Lancé ensuite sur l'autre téléphone : le texte doit déjà être là, et l'accusé déjà parti. */
+    @Test fun recuPendantLeSommeil() {
+        val demarrage = System.currentTimeMillis() - (SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime())
+        val m = recus().last()
+        assertEquals("Réveil", m.texte)
+        assertTrue("reçu avant ce démarrage", m.date < demarrage)
+        assertTrue("accusé de réception envoyé", app.base.controles().isEmpty())
     }
 
     private fun App.codeSync(n: String) = kotlinx.coroutines.runBlocking { codeVerification(n) }

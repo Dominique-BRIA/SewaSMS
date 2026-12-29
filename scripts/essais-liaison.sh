@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Démarre deux téléphones virtuels et fait échanger de vrais SMS à SewaChat.
+# Démarre deux téléphones virtuels et fait échanger des SMS à SewaChat.
+# Les émulateurs ne se transmettent pas leurs SMS : le script prend chaque SMS confié
+# au modem du premier et le remet au modem du second.
 set -uo pipefail
 image="system-images;android-34;google_apis;x86_64"
 sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
@@ -26,13 +28,21 @@ preparer 5556; q=$?
 wait $p && [ $q = 0 ] || exit 1
 sleep 15
 P=com.dominiquebria.sewachat
-essai() { # port, autre numéro, essai
-  timeout 1500 adb -s "emulator-$1" shell am instrument -w -e autre "$2" -e class "sewachat.app.LiaisonTest#$3" $P.test/androidx.test.runner.AndroidJUnitRunner
+A=+237699000001
+B=+237677000002
+relayer() { # port de départ, port d'arrivée
+  adb -s "emulator-$1" logcat -v raw -T 1 -s Relais:I | while read -r pdu; do
+    [[ "$pdu" =~ ^[0-9A-F]+$ ]] || continue
+    echo "$1 -> $2 : ${#pdu} $(adb -s "emulator-$2" emu sms pdu "$pdu" < /dev/null | tr -d '\r\n')" >> rapports/relais.txt
+  done
 }
-A=+15555215554
-B=+15555215556
-essai 5556 $A invite > rapports/invite.txt 2>&1 & i=$!
-essai 5554 $B inviteur > rapports/inviteur.txt 2>&1
+relayer 5554 5556 & relais1=$!
+relayer 5556 5554 & relais2=$!
+essai() { # port, mon numéro, autre numéro, essai
+  timeout 1500 adb -s "emulator-$1" shell am instrument -w -e moi "$2" -e autre "$3" -e class "sewachat.app.LiaisonTest#$4" $P.test/androidx.test.runner.AndroidJUnitRunner < /dev/null
+}
+essai 5556 $B $A invite > rapports/invite.txt 2>&1 & i=$!
+essai 5554 $A $B inviteur > rapports/inviteur.txt 2>&1
 wait $i
 # L'application du second téléphone est ouverte, quittée, puis arrêtée par le système.
 adb -s emulator-5556 shell am start -W -n $P/sewachat.app.MainActivity > /dev/null
@@ -41,13 +51,19 @@ adb -s emulator-5556 shell input keyevent KEYCODE_HOME
 sleep 5
 adb -s emulator-5556 shell am kill $P
 sleep 2
-echo "Application du second téléphone : [$(adb -s emulator-5556 shell pidof $P)] (vide = arrêtée)"
-essai 5554 $B autreEndormi > rapports/endormi.txt 2>&1
+endormi=$(adb -s emulator-5556 shell pidof $P)
+echo "Application du second téléphone : [$endormi] (vide = arrêtée)"
+essai 5554 $A $B ecrireAuTelephoneEndormi > rapports/ecrire.txt 2>&1
+sleep 15
+essai 5556 $B $A recuPendantLeSommeil > rapports/sommeil.txt 2>&1
+kill $relais1 $relais2 2> /dev/null
 code=0
-for f in inviteur invite endormi; do
+[ -z "$endormi" ] || { echo "L'application n'était pas arrêtée"; code=1; }
+for f in inviteur invite ecrire sommeil; do
   echo "=== $f"; cat "rapports/$f.txt"
   grep -q "^OK (1 test)" "rapports/$f.txt" || code=1
 done
+echo "=== relais"; sort rapports/relais.txt | uniq -c | head -40
 for port in 5554 5556; do
   adb -s "emulator-$port" logcat -d > "rapports/journal-$port.txt"
   echo "=== $port"; grep -E " (Liaison|SewaChat) *:" "rapports/journal-$port.txt" | cut -c1-300 | tail -60

@@ -67,7 +67,7 @@ class EmetteurSms(private val contexte: Context) {
         val code = withTimeoutOrNull(90_000) { attente.await() }
         attentes.remove(n)
         return when (code) {
-            Activity.RESULT_OK -> Issue.ENVOYE
+            Activity.RESULT_OK -> Issue.ENVOYE.also { temoin?.invoke(sms) }
             null, SmsManager.RESULT_ERROR_NO_SERVICE, SmsManager.RESULT_ERROR_RADIO_OFF, SmsManager.RESULT_RADIO_NOT_AVAILABLE,
             SmsManager.RESULT_RIL_RADIO_NOT_AVAILABLE, SmsManager.RESULT_RIL_NETWORK_NOT_READY -> Issue.PAS_DE_RESEAU
             else -> Issue.REFUSE.also { Log.w("SewaChat", "SMS refusé, code $code") }
@@ -85,8 +85,10 @@ class EmetteurSms(private val contexte: Context) {
         return if (valide) SmsManager.getSmsManagerForSubscriptionId(id) else SmsManager.getDefault()
     }
 
-    private companion object {
-        const val ACTION = "sewachat.SMS_CONFIE"
-        const val NUMERO = "n"
+    companion object {
+        /** Pour les essais : les émulateurs ne se transmettent pas leurs SMS, un script les relaie. */
+        @Volatile var temoin: ((SmsSortant) -> Unit)? = null
+        private const val ACTION = "sewachat.SMS_CONFIE"
+        private const val NUMERO = "n"
     }
 }
