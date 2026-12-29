@@ -14,7 +14,7 @@ Google Play Protect bloque l'installation directe des applications qui lisent le
 
 1. Sur le téléphone : Paramètres, « À propos du téléphone », touchez sept fois « Numéro de build ». Puis, dans « Options pour les développeurs », activez « Débogage USB ».
 2. Branchez le téléphone à l'ordinateur et acceptez le message affiché sur le téléphone.
-3. Téléchargez [installer.bat](installer.bat), puis double-cliquez dessus. Il télécharge la dernière version et l'installe sur chaque téléphone branché. Il a besoin de l'outil « adb » de Google, fourni avec Android Studio ou les [platform-tools](https://developer.android.com/tools/releases/platform-tools).
+3. Téléchargez [installer.bat](../../releases/latest/download/installer.bat), puis double-cliquez dessus. Il télécharge la dernière version et l'installe sur chaque téléphone branché. Il a besoin de l'outil « adb » de Google, fourni avec Android Studio ou les [platform-tools](https://developer.android.com/tools/releases/platform-tools).
 4. Débranchez le téléphone et désactivez « Débogage USB ».
 
 Touchez ensuite « Nouveau message », choisissez un contact qui a aussi SewaChat et écrivez. Les deux téléphones se relient seuls : le premier message coûte 1 SMS de plus, 3 au maximum si l'autre téléphone tarde à répondre. L'autre téléphone répond par 1 SMS.

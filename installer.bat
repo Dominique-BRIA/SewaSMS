@@ -1,63 +1,61 @@
+<# : Installe SewaChat par USB. Double-cliquez sur ce fichier.
 @echo off
-chcp 65001 > nul
-setlocal EnableDelayedExpansion
-title Installer SewaChat
-rem Installe la dernière version de SewaChat sur chaque téléphone branché en USB.
-
-set "ADB="
-for %%A in ("%ANDROID_HOME%\platform-tools\adb.exe" "%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe" "D:\Android\sdk\platform-tools\adb.exe" "%~dp0platform-tools\adb.exe") do if not defined ADB if exist "%%~A" set "ADB=%%~A"
-if not defined ADB for /f "delims=" %%A in ('where adb 2^> nul') do if not defined ADB set "ADB=%%A"
-if not defined ADB (
-  echo L'outil adb est introuvable. Téléchargez-le ici, puis décompressez-le à côté de ce fichier :
-  echo https://developer.android.com/tools/releases/platform-tools
-  goto fin
-)
-
-echo Recherche des téléphones branchés...
-"%ADB%" start-server > nul 2>&1
-set /a essais=0
-:chercher
-set /a prets=0
-set /a refus=0
-for /f "skip=1 tokens=1,2" %%A in ('""%ADB%" devices"') do (
-  if "%%B"=="device" set /a prets+=1
-  if "%%B"=="unauthorized" set /a refus+=1
-)
-if %prets% gtr 0 if %refus%==0 goto telecharger
-set /a essais+=1
-if %essais%==1 (
-  if %refus% gtr 0 (echo Sur le téléphone, acceptez « Autoriser le débogage USB ».) else (echo Aucun téléphone trouvé. Branchez-le et activez « Débogage USB ».)
-)
-if %essais% lss 60 (
-  timeout /t 2 /nobreak > nul 2>&1 || ping -n 3 127.0.0.1 > nul
-  goto chercher
-)
-if %prets%==0 (
-  echo Aucun téléphone n'est prêt. Vérifiez le câble, puis relancez ce fichier.
-  goto fin
-)
-
-:telecharger
-set "APK=%TEMP%\SewaChat.apk"
-echo Téléchargement de SewaChat...
-curl -fsSL -o "%APK%" https://github.com/Dominique-BRIA/SewaSMS/releases/latest/download/SewaChat.apk
-if errorlevel 1 (
-  echo Le téléchargement a échoué. Vérifiez la connexion Internet, puis relancez ce fichier.
-  goto fin
-)
-
-for /f "skip=1 tokens=1,2" %%A in ('""%ADB%" devices"') do if "%%B"=="device" (
-  echo Installation sur le téléphone %%A...
-  "%ADB%" -s %%A install -r -g "%APK%"
-  if errorlevel 1 (
-    echo L'installation a échoué. Le message ci-dessus en donne la raison.
-    echo Sur un Xiaomi, activez aussi « Installer via USB » dans les options pour les développeurs.
-  ) else (
-    echo SewaChat est installé.
-    "%ADB%" -s %%A shell am start -n com.dominiquebria.sewachat/sewachat.app.MainActivity > nul 2>&1
-  )
-)
-
-:fin
+title SewaChat
+set "FICHIER=%~f0"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "Invoke-Expression ([IO.File]::ReadAllText($env:FICHIER, [Text.Encoding]::UTF8))"
 echo.
 if not defined SANS_PAUSE pause
+exit /b
+#>
+# Installe la dernière version de SewaChat sur chaque téléphone branché.
+$ProgressPreference = 'SilentlyContinue'
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+
+function Get-Telephones($adb, $etat) {
+    & $adb devices | Select-Object -Skip 1 | Where-Object { $_ -match "\t$etat" } | ForEach-Object { ($_ -split "\t")[0] }
+}
+
+function Install-SewaChat {
+    $dossier = Split-Path $env:FICHIER
+    $adb = @("$env:ANDROID_HOME\platform-tools\adb.exe", "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe", 'D:\Android\sdk\platform-tools\adb.exe', "$dossier\platform-tools\adb.exe") |
+        Where-Object { Test-Path -LiteralPath $_ -ErrorAction SilentlyContinue } | Select-Object -First 1
+    if ($env:ADB) { $adb = $env:ADB }
+    if (-not $adb) { $adb = (Get-Command adb -ErrorAction SilentlyContinue).Source }
+    if (-not $adb) {
+        "L'outil adb est introuvable. Téléchargez-le, puis décompressez-le à côté de ce fichier :"
+        'https://developer.android.com/tools/releases/platform-tools'
+        return
+    }
+
+    'Recherche des téléphones branchés'
+    $dit = ''
+    $fin = (Get-Date).AddMinutes(3)
+    while ($true) {
+        $prets = @(Get-Telephones $adb 'device')
+        $refus = @(Get-Telephones $adb 'unauthorized')
+        if ($prets.Count -and -not $refus.Count -or (Get-Date) -gt $fin) { break }
+        $conseil = if ($refus.Count) { 'Sur le téléphone, acceptez « Autoriser le débogage USB ».' } else { 'Aucun téléphone trouvé. Branchez-le et activez « Débogage USB ».' }
+        if ($conseil -ne $dit) { $conseil; $dit = $conseil }
+        Start-Sleep 2
+    }
+    if (-not $prets.Count) { "Aucun téléphone n'est prêt. Vérifiez le câble, puis relancez ce fichier."; return }
+
+    'Téléchargement de SewaChat'
+    $apk = Join-Path $env:TEMP 'SewaChat.apk'
+    try { Invoke-WebRequest 'https://github.com/Dominique-BRIA/SewaSMS/releases/latest/download/SewaChat.apk' -OutFile $apk -UseBasicParsing }
+    catch { 'Le téléchargement a échoué. Vérifiez la connexion Internet, puis relancez ce fichier.'; return }
+
+    foreach ($t in $prets) {
+        "Installation sur le téléphone $t"
+        & $adb -s $t install -r -g $apk
+        if ($LASTEXITCODE) {
+            "L'installation a échoué. Le message ci-dessus en donne la raison."
+            'Sur un Xiaomi, activez aussi « Installer via USB » dans les options pour les développeurs.'
+        } else {
+            'SewaChat est installé.'
+            & $adb -s $t shell am start -n com.dominiquebria.sewachat/sewachat.app.MainActivity | Out-Null
+        }
+    }
+}
+Install-SewaChat
