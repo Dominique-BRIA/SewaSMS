@@ -140,7 +140,6 @@ val Transport.libelle
 @Composable
 fun EcranFiche(n: Navigation, numero: String) {
     val app = application
-    val contexte = LocalContext.current
     val contact by donnees(null, numero) { base.contact(numero) }
     val photos by donnees(emptyList<Message>(), numero) { base.messages(numero).filter { it.image != null }.reversed() }
     val messages by donnees(0, numero) { base.messages(numero).size }

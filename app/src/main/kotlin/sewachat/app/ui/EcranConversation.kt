@@ -212,6 +212,7 @@ private fun Bulle(recu: Boolean, image: Boolean = false, contenu: @Composable Co
 @Composable
 private fun BulleMessage(n: Navigation, c: Contact, m: Message, envoi: Transfert?, arrivee: Transfert?) {
     val app = application
+    val reseauDisponible = app.pompe.reseau.collectAsStateWithLifecycle().value == sewachat.app.Reseau.DISPONIBLE
     Bulle(m.recu, m.genre == Genre.IMAGE) {
         val marge = if (m.genre == Genre.IMAGE) Modifier.padding(horizontal = 8.dp) else Modifier
         if (m.genre == Genre.TEXTE) Text(m.texte, style = Style.normal, color = couleurs.texte)
@@ -237,6 +238,7 @@ private fun BulleMessage(n: Navigation, c: Contact, m: Message, envoi: Transfert
         }
         if (!m.recu && c.peutEcrire && (m.etat == EtatMessage.NON_CONFIRME || m.etat == EtatMessage.NON_ENVOYE))
             BoutonLien("Renvoyer", icone = R.drawable.ic_refresh_cw) { app.agir { moteur.renvoyer(m.id) } }
+        if (!m.recu && m.etat == EtatMessage.ATTENTE && envoi?.objectif == 1 && !reseauDisponible) BoutonLien("Annuler") { app.agir { moteur.annuler(m.id) } }
         if (m.etat == EtatMessage.NON_ENVOYE) Text("Vérifiez votre crédit SMS.", marge, style = Style.petit, color = couleurs.secondaire)
     }
 }
@@ -280,6 +282,7 @@ private fun VersionNette(c: Contact, m: Message, arrivee: Transfert?) {
             Text("Version nette demandée ${if (jour(m.dateDemande) == "Aujourd’hui") "à ${heure(m.dateDemande)}" else jour(m.dateDemande).lowercase()}", note.padding(top = 8.dp), style = Style.petit, color = couleurs.secondaire)
             if (System.currentTimeMillis() - m.dateDemande > 3 * Moteur.MINUTE) BoutonLien("Redemander, 1 SMS", icone = R.drawable.ic_refresh_cw) { app.agir { moteur.demanderNette(m.id) } }
         }
+        System.currentTimeMillis() - m.date > 7 * Moteur.JOUR -> Unit
         else -> {
             BoutonLien("Demander la version nette", icone = R.drawable.ic_download) { app.agir { moteur.demanderNette(m.id) } }
             Text("${sms(app.moteur.nbSmsImage(c, mode))} pour ${prenom(c.nom)}, 1 pour vous", note, style = Style.petit, color = couleurs.secondaire)

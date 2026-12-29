@@ -58,6 +58,9 @@ android {
     lint {
         // SewaChat est installée hors du Play Store, qui réserve ces autorisations aux applications SMS par défaut.
         disable += listOf("BatteryLife", "ProtectedPermissions")
+        // Fausse alerte : la valeur est bien affectée, mais le contrôle ne la voit pas à côté d'un withContext.
+        disable += "ProduceStateDoesNotAssignValue"
+        textReport = true
     }
     // La vraie base passe les mêmes scénarios que la base en mémoire.
     sourceSets["androidTest"].kotlin.srcDir(rootProject.file("protocole/src/scenarios/kotlin"))
