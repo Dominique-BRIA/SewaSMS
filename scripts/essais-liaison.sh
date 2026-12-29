@@ -3,7 +3,8 @@
 # Les émulateurs ne se transmettent pas leurs SMS : le script prend chaque SMS confié
 # au modem du premier et le remet au modem du second.
 set -uo pipefail
-image="system-images;android-34;google_apis;x86_64"
+# Android 11 : l'émulateur des versions récentes ignore les SMS remis sous forme encodée.
+image="system-images;android-30;google_apis;x86_64"
 sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
 yes | "$sdk/sdkmanager" "$image" emulator platform-tools > /dev/null
 export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
@@ -65,7 +66,7 @@ for f in inviteur invite ecrire sommeil; do
 done
 echo "=== relais"; sort rapports/relais.txt | uniq -c | head -40
 for port in 5554 5556; do
-  adb -s "emulator-$port" logcat -d > "rapports/journal-$port.txt"
+  adb -s "emulator-$port" logcat -d -b main,system,crash,radio > "rapports/journal-$port.txt"
   echo "=== $port"; grep -E " (Liaison|SewaChat) *:" "rapports/journal-$port.txt" | cut -c1-300 | tail -60
 done
 codes=$(grep -h "Liaison.*CODE" rapports/journal-*.txt | sed 's/.*CODE//' | sort -u | wc -l)
