@@ -69,7 +69,7 @@ for port in 5554 5556; do
   adb -s "emulator-$port" logcat -d -b main,system,crash,radio > "rapports/journal-$port.txt"
   echo "=== $port"; grep -E " (Liaison|SewaChat) *:" "rapports/journal-$port.txt" | cut -c1-300 | tail -60
 done
-codes=$(grep -h "Liaison.*CODE" rapports/journal-*.txt | sed 's/.*CODE//' | sort -u | wc -l)
+codes=$(grep -h "Liaison *: CODE \[" rapports/journal-*.txt | sed "s/.*CODE//" | sort -u | wc -l)
 [ "$codes" = 1 ] || { echo "Les codes de vérification diffèrent ou manquent ($codes)"; code=1; }
 adb -s emulator-5554 emu kill; adb -s emulator-5556 emu kill
 exit $code
