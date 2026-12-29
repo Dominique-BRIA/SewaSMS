@@ -96,7 +96,7 @@ fun EcranConversation(n: Navigation, numero: String) {
     val sansReponse = remember(tour, c) { app.moteur.sansReponse(c) }
 
     Column(Modifier.fillMaxSize()) {
-        Barre(c.nom, Repertoire.afficher(numero), n::retour, avatar = c.nom, surTitre = { n.aller(Ecran.Fiche(numero)) }) {
+        Barre(c.nom, Repertoire.afficher(numero).takeIf { it != c.nom }, n::retour, avatar = c.nom, surTitre = { n.aller(Ecran.Fiche(numero)) }) {
             Box {
                 BoutonIcone(R.drawable.ic_ellipsis_vertical, "Plus d’options") { menu = true }
                 DropdownMenu(menu, { menu = false }, containerColor = couleurs.surface) {

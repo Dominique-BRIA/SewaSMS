@@ -148,7 +148,7 @@ fun EcranFiche(n: Navigation, numero: String) {
             Column(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Avatar(c.nom, 80.dp, Style.chiffres)
                 Text(c.nom, Modifier.padding(top = 8.dp, start = 16.dp, end = 16.dp), style = Style.titre, color = couleurs.texte, textAlign = TextAlign.Center)
-                Text(Repertoire.afficher(numero), style = Style.moyen, color = couleurs.secondaire)
+                if (Repertoire.afficher(numero) != c.nom) Text(Repertoire.afficher(numero), style = Style.moyen, color = couleurs.secondaire)
             }
             when (c.etat) {
                 EtatContact.NON_VERIFIE -> Carte {
