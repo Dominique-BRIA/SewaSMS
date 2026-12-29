@@ -219,6 +219,8 @@ private fun MesureActive(m: Mesure, nom: String) {
     }
 }
 
+private fun secondes(s: Int) = if (s < 60) "$s s" else duree(s * 1000L)
+
 private fun pourcent(x: Double) = String.format(Locale.FRANCE, "%.0f %%", x * 100)
 
 @Composable
@@ -249,14 +251,15 @@ private fun Resultat(m: Mesure, nom: String) {
                 else {
                     Valeur("Reçus intacts", "${l.intacts} sur ${b.parMode}")
                     Valeur("Pertes", pourcent(b.pertes(t)))
-                    Valeur("Délai moyen", duree(l.delaiMoyen * 1000L))
-                    Valeur("Délai le plus long", duree(l.delaiMax * 1000L))
+                    Valeur("Délai moyen", secondes(l.delaiMoyen))
+                    Valeur("Délai le plus long", secondes(l.delaiMax))
                     if (l.rafaleMax > 1) Valeur("Pertes à la suite", "${l.rafaleMax}")
                     if (l.recus > l.intacts) Valeur("Modifiés en route", "${l.recus - l.intacts}")
                     if (l.desordre > 0) Valeur("Arrivés en désordre", "${l.desordre}")
                 }
             }
         }
+        Spacer(Modifier.height(12.dp))
         if (m.sortant && m.prochain > 0) Valeur("Envoi d’un SMS, en moyenne", duree(m.dureeEnvoi / m.prochain))
         Text("Les délais dépendent de l’heure des deux téléphones.", Modifier.padding(top = 8.dp), style = Style.petit, color = couleurs.secondaire)
         if (b.conseille == null) Text("Aucun mode ne passe assez bien. Recommencez à un autre moment ou depuis un autre endroit.", Modifier.padding(top = 8.dp), style = Style.moyen, color = couleurs.texte)

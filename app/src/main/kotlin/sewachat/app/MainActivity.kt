@@ -28,8 +28,10 @@ class MainActivity : ComponentActivity() {
         setContent {
             val choix by app.reglages.choix.collectAsStateWithLifecycle()
             val sombre = estSombre(choix.theme)
-            LaunchedEffect(sombre) {
-                val s = if (sombre) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+            // La photo en plein écran est toujours sur fond sombre.
+            val barresSombres = sombre || app.navigation.pile.last() is Ecran.PleinEcran
+            LaunchedEffect(barresSombres) {
+                val s = if (barresSombres) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
                 enableEdgeToEdge(s, s)
             }
             ThemeSewaChat(sombre) {

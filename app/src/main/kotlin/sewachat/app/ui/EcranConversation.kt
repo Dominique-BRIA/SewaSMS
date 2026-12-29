@@ -158,7 +158,7 @@ private fun BandeauContact(c: Contact) {
     val qui = prenom(c.nom)
     when {
         c.etat == EtatContact.INVITANT -> Bandeau(R.drawable.ic_message_square, "$qui vous invite sur SewaChat.") { Reponse(c, "Accepter, 1 SMS", "Ignorer") }
-        c.etat == EtatContact.INVITE -> Bandeau(R.drawable.ic_clock, "En attente de la réponse de $qui.")
+        c.etat == EtatContact.INVITE -> Bandeau(R.drawable.ic_clock, "En attente de la réponse ${avec("de", qui)}.")
         c.cleChangee -> Bandeau(R.drawable.ic_circle_alert, "$qui a changé de téléphone ou réinstallé SewaChat. En cas de doute, appelez avant d’accepter.") {
             Reponse(c, "Accepter, 1 SMS", "Ignorer")
         }

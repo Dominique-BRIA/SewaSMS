@@ -130,7 +130,7 @@ class EcransTest {
         photographier("02-conversation")
 
         aller(Ecran.EnvoiPhoto(estelle, deposerPhoto()))
-        attendre("telle que Estelle", 90)
+        attendre("telle qu’Estelle", 90)
         photographier("03-envoi-photo")
 
         aller(Ecran.NouveauMessage)
@@ -178,7 +178,9 @@ class EcransTest {
     }
 
     @Test fun envoyerPuisAnnulerUnePhoto() {
-        aller(Ecran.EnvoiPhoto(junior, deposerPhoto()))
+        val photo = deposerPhoto()
+        aller(Ecran.Conversation(junior))
+        ecran.runOnUiThread { app.navigation.aller(Ecran.EnvoiPhoto(junior, photo)) }
         attendre("telle que Junior", 90)
         ecran.onNodeWithText("Normale").performScrollTo().performClick()
         attendre("telle que Junior", 90)

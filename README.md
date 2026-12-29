@@ -2,7 +2,7 @@
 
 SewaChat est une messagerie Android qui échange des textes et des photos par SMS, sans Internet.
 
-- Une photo part en aperçu de 9 SMS environ. Le destinataire peut ensuite demander la version nette.
+- Une photo part en aperçu de 8 SMS environ. Le destinataire peut ensuite demander la version nette.
 - Les messages sont chiffrés entre les deux téléphones. Un code de 24 chiffres, à comparer de vive voix, garantit l'identité du contact.
 - Des SMS perdus en route ne bloquent pas une photo : quelques SMS de secours la reconstituent.
 - Le nombre de SMS est affiché avant chaque envoi.

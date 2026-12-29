@@ -90,7 +90,8 @@ fun EcranNouveauMessage(n: Navigation) {
                     c.dateInvitation == 0L -> "Envoi de l’invitation"
                     c.dateInvitation < 0 -> "Invitation non envoyée"
                     jour(c.dateInvitation) == "Aujourd’hui" -> "Invitation envoyée à ${heure(c.dateInvitation)}"
-                    else -> "Invitation envoyée : ${jour(c.dateInvitation).lowercase()}"
+                    jour(c.dateInvitation) == "Hier" -> "Invitation envoyée hier"
+                    else -> "Invitation envoyée le ${jour(c.dateInvitation)}"
                 }
                 // Laisser le temps à la personne de répondre avant de proposer une relance.
                 val relance = c.dateInvitation < 0 || c.dateInvitation > 0 && System.currentTimeMillis() - c.dateInvitation > 2 * Moteur.MINUTE
@@ -203,7 +204,7 @@ fun EcranFiche(n: Navigation, numero: String) {
                     }
                 }
                 Text(
-                    "Essayez un mode de secours si vos messages restent « Non confirmés ». Les SMS de ces modes apparaissent aussi, illisibles, dans l’application SMS de $qui.",
+                    "Essayez un mode de secours si vos messages restent « Non confirmés ». Les SMS de ces modes apparaissent aussi, illisibles, dans l’application SMS ${avec("de", qui)}.",
                     Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), style = Style.petit, color = couleurs.secondaire,
                 )
                 BoutonLien("Trouver le meilleur mode", Modifier.padding(start = 8.dp), R.drawable.ic_gauge) { n.aller(Ecran.Performances) }

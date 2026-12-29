@@ -245,6 +245,12 @@ fun initiales(nom: String): String {
 /** « Estelle Fotso » devient « Estelle ». Un numéro reste entier. */
 fun prenom(nom: String) = if (nom.firstOrNull()?.isLetter() == true) nom.substringBefore(' ') else nom
 
+/** « de Junior », « d’Estelle » ; « que Junior », « qu’Estelle ». */
+fun avec(mot: String, nom: String): String {
+    val voyelle = java.text.Normalizer.normalize(nom.take(1), java.text.Normalizer.Form.NFD).firstOrNull()?.let { it.lowercaseChar() in "aeiouy" } == true
+    return if (voyelle) mot.dropLast(1) + "’" + nom else "$mot $nom"
+}
+
 fun sms(n: Int) = "$n SMS"
 
 private fun jours(de: Long, a: Long): Int {

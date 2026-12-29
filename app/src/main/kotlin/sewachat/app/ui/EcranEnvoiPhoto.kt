@@ -94,7 +94,7 @@ fun EcranEnvoiPhoto(n: Navigation, numero: String, uri: Uri) {
                 )
             }
             Text(
-                if (prete != null) "La photo telle que $qui la recevra" else " ", Modifier.fillMaxWidth().padding(vertical = 8.dp), style = Style.petit, color = couleurs.secondaire,
+                if (prete != null) "La photo telle ${avec("que", qui)} la recevra" else " ", Modifier.fillMaxWidth().padding(vertical = 8.dp), style = Style.petit, color = couleurs.secondaire,
                 textAlign = TextAlign.Center,
             )
             Text("Qualité", style = Style.fort, color = couleurs.texte)
