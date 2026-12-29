@@ -1,0 +1,78 @@
+package sewachat.app
+
+import android.content.Intent
+import android.graphics.Color
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import sewachat.app.ui.*
+
+class MainActivity : ComponentActivity() {
+    private val autorise = mutableStateOf(false)
+
+    override fun onCreate(etat: Bundle?) {
+        super.onCreate(etat)
+        autorise.value = app.smsAutorises
+        if (etat == null) suivre(intent)
+        setContent {
+            val choix by app.reglages.choix.collectAsStateWithLifecycle()
+            val sombre = estSombre(choix.theme)
+            LaunchedEffect(sombre) {
+                val s = if (sombre) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                enableEdgeToEdge(s, s)
+            }
+            ThemeSewaChat(sombre) {
+                Box(Modifier.fillMaxSize().background(couleurs.fond)) {
+                    if (!autorise.value) PremiereOuverture { verifier() } else Contenu(app.navigation)
+                }
+            }
+        }
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun Contenu(n: Navigation) {
+        BackHandler(n.pile.size > 1) { n.retour() }
+        when (val e = n.pile.last()) {
+            Ecran.Conversations -> EcranConversations(n)
+            is Ecran.Conversation -> EcranConversation(n, e.numero)
+            is Ecran.EnvoiPhoto -> EcranEnvoiPhoto(n, e.numero, e.uri)
+            Ecran.NouveauMessage -> EcranNouveauMessage(n)
+            is Ecran.Fiche -> EcranFiche(n, e.numero)
+            is Ecran.Verification -> EcranVerification(n, e.numero)
+            is Ecran.PleinEcran -> EcranPleinEcran(n, e.idMessage)
+            Ecran.Parametres -> EcranParametres(n)
+            Ecran.Performances -> EcranPerformances(n)
+        }
+    }
+
+    private fun verifier() {
+        autorise.value = app.smsAutorises
+        if (autorise.value) app.pompe.relancer()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        verifier()
+    }
+
+    override fun onNewIntent(i: Intent) {
+        super.onNewIntent(i)
+        setIntent(i)
+        suivre(i)
+    }
+
+    private fun suivre(i: Intent?) {
+        i?.getStringExtra(Notifications.NUMERO)?.let { app.navigation.accueil(Ecran.Conversation(it)) }
+    }
+}

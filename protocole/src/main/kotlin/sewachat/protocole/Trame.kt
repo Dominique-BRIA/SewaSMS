@@ -1,0 +1,58 @@
+package sewachat.protocole
+
+enum class TypeTrame(val code: Int, val tailleFixe: Int?) {
+    TXT(1, null),
+    IMG(2, null),
+    GET(3, 1 + TAILLE_CODE),
+    REQ(4, 1 + TAILLE_CODE),
+    ACK(5, 2 + TAILLE_CODE),
+    KEY(6, 36),
+    END(7, TAILLE_CODE),
+    TEST(8, null),
+    BILAN(9, Bilan.TAILLE + TAILLE_CODE);
+
+    companion object {
+        fun de(code: Int) = entries.firstOrNull { it.code == code }
+    }
+}
+
+const val VERSION = 2
+const val TAILLE_ENTETE = 5
+const val TAILLE_CODE = 16
+
+/** Un SMS du protocole : en-tête de 5 octets, puis les données. */
+class Trame(val type: TypeTrame, val tid: Int, val idx: Int, val k: Int, val donnees: ByteArray) {
+
+    fun octets(): ByteArray {
+        val o = ByteArray(TAILLE_ENTETE + donnees.size)
+        o[0] = ((VERSION shl 5) or type.code).toByte()
+        o[1] = (tid shr 8).toByte()
+        o[2] = tid.toByte()
+        o[3] = idx.toByte()
+        o[4] = k.toByte()
+        donnees.copyInto(o, TAILLE_ENTETE)
+        return o
+    }
+
+    companion object {
+        fun lire(o: ByteArray): Trame? {
+            if (o.size <= TAILLE_ENTETE) return null
+            val vt = o[0].toInt() and 0xFF
+            if (vt shr 5 != VERSION) return null
+            val type = TypeTrame.de(vt and 0x1F) ?: return null
+            var fin = o.size
+            // Un transport texte peut ajouter un octet nul de bourrage.
+            type.tailleFixe?.let {
+                fin = TAILLE_ENTETE + it
+                if (o.size < fin) return null
+            }
+            return Trame(
+                type,
+                ((o[1].toInt() and 0xFF) shl 8) or (o[2].toInt() and 0xFF),
+                o[3].toInt() and 0xFF,
+                o[4].toInt() and 0xFF,
+                o.copyOfRange(TAILLE_ENTETE, fin),
+            )
+        }
+    }
+}

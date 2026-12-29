@@ -1,0 +1,22 @@
+<!-- Une photo dans une bulle de message. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M36 32H72A6 6 0 0 1 78 38V64A6 6 0 0 1 72 70H44L30 80V38A6 6 0 0 1 36 32Z"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="4" />
+    <path
+        android:pathData="M38 62L48 50L55 58L61 52L70 62"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="4" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M61 43a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0" />
+</vector>

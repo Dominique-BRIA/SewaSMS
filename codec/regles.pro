@@ -1,0 +1,1 @@
+-keep class sewachat.codec.Natif { *; }

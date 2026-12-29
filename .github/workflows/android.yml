@@ -1,0 +1,153 @@
+name: Android
+
+on:
+  push:
+    branches: [main, 'version-*']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  protocole:
+    name: Essais du protocole
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.10.2
+      - run: gradle :protocole:test --console=plain
+
+  apk:
+    name: Construire et analyser l'APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.10.2
+
+      - name: Codec AV1 déjà compilé
+        uses: actions/cache@v4
+        with:
+          path: |
+            codec/.cxx
+            codec/build/intermediates/cxx
+            codec/src/main/cpp/aom
+          key: codec-${{ hashFiles('codec/build.gradle.kts', 'codec/src/main/cpp/CMakeLists.txt', 'codec/src/main/cpp/sewacodec.cpp', 'scripts/telecharger-aom.sh') }}
+
+      - name: Codec AV1
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq nasm
+          bash scripts/telecharger-aom.sh
+
+      - name: Clé de signature
+        if: github.event_name != 'pull_request'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::warning::Secrets de signature absents : l'APK est signé avec une clé de débogage."
+            exit 0
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > sewachat.jks
+          printf 'storeFile=sewachat.jks\nstorePassword=%s\nkeyAlias=sewachat\nkeyPassword=%s\n' "$KEYSTORE_PASSWORD" "$KEYSTORE_PASSWORD" > cle.properties
+
+      - name: Construire les APK
+        run: gradle :app:assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest :codec:assembleDebugAndroidTest --console=plain
+
+      - name: Analyse du code Android
+        run: gradle :app:lintRelease --console=plain
+
+      - name: Rassembler les APK
+        run: |
+          mkdir apk
+          cp app/build/outputs/apk/release/app-release.apk apk/SewaChat.apk
+          cp app/build/outputs/apk/debug/app-debug.apk apk/
+          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk apk/app-androidTest.apk
+          cp codec/build/outputs/apk/androidTest/debug/codec-debug-androidTest.apk apk/codec-androidTest.apk
+          ls -l apk
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)/apksigner" verify --print-certs apk/SewaChat.apk
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: SewaChat-apk
+          path: apk/SewaChat.apk
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: essais
+          path: apk
+          retention-days: 3
+
+  essais:
+    name: Essais sur un téléphone virtuel
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v6
+        with:
+          name: essais
+          path: apk
+
+      - name: Accélération matérielle
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: false
+          script: bash scripts/essais-emulateur.sh
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: captures
+          path: rapports
+          retention-days: 14
+
+  publier:
+    name: Publier la version
+    needs: [protocole, apk, essais]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          name: SewaChat-apk
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: SewaChat.apk
+          generate_release_notes: true

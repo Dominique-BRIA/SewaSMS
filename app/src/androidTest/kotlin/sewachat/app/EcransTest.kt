@@ -1,0 +1,223 @@
+package sewachat.app
+
+import android.Manifest
+import android.content.ContentValues
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.provider.MediaStore
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.rule.GrantPermissionRule
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.RuleChain
+import sewachat.app.ui.Ecran
+import sewachat.codec.Codec
+import sewachat.protocole.*
+import java.io.File
+
+/** Parcourt l'application avec des données fictives et photographie chaque écran. */
+class EcransTest {
+    private val ecran = createAndroidComposeRule<MainActivity>()
+
+    @get:Rule val regles: RuleChain = RuleChain.outerRule(
+        GrantPermissionRule.grant(Manifest.permission.SEND_SMS, Manifest.permission.RECEIVE_SMS, Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.READ_CONTACTS),
+    ).around(ecran)
+
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val app = instrumentation.targetContext.applicationContext as App
+    private val photo: Bitmap = instrumentation.context.assets.open("perroquets.png").use { BitmapFactory.decodeStream(it) }
+    private val estelle = "+237699000001"
+    private val junior = "+237677000002"
+    private val maman = "+237655000003"
+    private val paul = "+237690000004"
+    private val aline = "+237650000005"
+    private var theme = "clair"
+
+    private fun vider() {
+        for (t in listOf("contact", "message", "transfert", "fragment", "controle", "mesure", "releve")) app.base.writableDatabase.delete(t, null, null)
+        app.change()
+    }
+
+    @Before fun remplir() {
+        vider()
+        val cle = Cles(ByteArray(32) { (it + 1).toByte() }).publique
+        val t = System.currentTimeMillis()
+        val b = app.base
+        b.enregistrer(Contact(estelle, "Estelle Fotso", EtatContact.VERIFIE, clePublique = cle))
+        b.enregistrer(Contact(junior, "Junior Mbarga", EtatContact.NON_VERIFIE, clePublique = cle))
+        b.enregistrer(Contact(maman, "Maman", EtatContact.NON_VERIFIE, clePublique = cle))
+        b.enregistrer(Contact(paul, "Paul Essomba", EtatContact.INVITANT, cleEnAttente = cle, dateInvitation = t))
+        b.enregistrer(Contact(aline, "Aline Ngo", EtatContact.INVITE, dateInvitation = t - 86_400_000))
+        val apercu = b.ecrireImage(Codec.encoder(photo, 1005)!!)
+        fun texte(n: String, recu: Boolean, s: String, age: Int, e: EtatMessage = if (recu) EtatMessage.ARRIVE else EtatMessage.RECU, lu: Boolean = true) =
+            b.ajouter(Message(numero = n, recu = recu, genre = Genre.TEXTE, texte = s, etat = e, date = t - age * 60_000L, lu = lu))
+        texte(estelle, false, "Tu es bien arrivée à Kribi ?", 1500)
+        texte(estelle, true, "Oui, ce matin. Il n’y a pas d’Internet ici, mais je t’envoie une photo.", 42)
+        b.ajouter(Message(numero = estelle, recu = true, genre = Genre.IMAGE, image = apercu, mode = Mode.APERCU, modeMax = Mode.NORMALE, etat = EtatMessage.ARRIVE, date = t - 40 * 60_000L))
+        texte(estelle, false, "Superbe. Garde-la bien.", 38)
+        texte(junior, true, "On se retrouve à 15 h devant la gare", 12, lu = false)
+        texte(junior, true, "Prends le chargeur", 11, lu = false)
+        texte(maman, false, "Je passe dimanche", 1600, EtatMessage.NON_CONFIRME)
+        app.reglages.performances = null
+        app.version.value++
+    }
+
+    @After fun nettoyer() {
+        vider()
+        app.reglages.changer { it.copy(theme = Theme.TELEPHONE) }
+        ecran.runOnUiThread { app.navigation.accueil() }
+    }
+
+    private fun aller(e: Ecran) {
+        ecran.runOnUiThread {
+            app.navigation.accueil()
+            if (e != Ecran.Conversations) app.navigation.aller(e)
+        }
+        ecran.waitForIdle()
+    }
+
+    private fun attendre(texte: String, secondes: Int = 15) {
+        ecran.waitUntil(secondes * 1000L) { ecran.onAllNodesWithText(texte, substring = true).fetchSemanticsNodes().isNotEmpty() }
+        ecran.waitForIdle()
+    }
+
+    private fun photographier(nom: String) {
+        ecran.waitForIdle()
+        Thread.sleep(700)
+        val b = instrumentation.uiAutomation.takeScreenshot()
+        val d = File(app.getExternalFilesDir(null), "ecrans").apply { mkdirs() }
+        File(d, "$theme-$nom.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun deposerPhoto(): Uri {
+        val r = app.contentResolver
+        val uri = r.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, "essai-${System.nanoTime()}.png")
+            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+        })!!
+        r.openOutputStream(uri)!!.use { photo.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        return uri
+    }
+
+    @Test fun ecransClairs() = visite(Theme.CLAIR)
+    @Test fun ecransSombres() = visite(Theme.SOMBRE)
+
+    private fun visite(t: Theme) {
+        theme = t.name.lowercase()
+        app.reglages.changer { it.copy(theme = t) }
+        aller(Ecran.Conversations)
+        attendre("Vous invite sur SewaChat")
+        photographier("01-conversations")
+
+        aller(Ecran.Conversation(estelle))
+        attendre("Demander la version nette")
+        photographier("02-conversation")
+
+        aller(Ecran.EnvoiPhoto(estelle, deposerPhoto()))
+        attendre("telle que Estelle", 90)
+        photographier("03-envoi-photo")
+
+        aller(Ecran.NouveauMessage)
+        attendre("Aline Ngo")
+        photographier("04-nouveau-message")
+        aller(Ecran.Fiche(estelle))
+        attendre("Photos échangées")
+        photographier("05-fiche-verifiee")
+        aller(Ecran.Fiche(junior))
+        attendre("Contact non vérifié")
+        photographier("06-fiche-non-verifiee")
+        aller(Ecran.Verification(junior))
+        attendre("Les codes sont identiques", 60)
+        photographier("07-verification")
+        val image = app.base.messages(estelle).first { it.genre == Genre.IMAGE }.id
+        aller(Ecran.PleinEcran(image))
+        attendre("Enregistrer la photo")
+        photographier("08-photo")
+        aller(Ecran.Parametres)
+        attendre("Qualité proposée")
+        photographier("09-parametres")
+
+        val lignes = listOf(BilanTransport(24, 24, 4, 9, 1, 0), BilanTransport(25, 25, 5, 12, 0, 1), BilanTransport(0, 0, 0, 0, 25, 0))
+        app.base.ajouter(
+            Mesure(numero = estelle, sortant = true, tid = 5, parMode = 25, etat = EtatMesure.TERMINEE, prochain = 75, dureeEnvoi = 210_000, bilan = Bilan(25, lignes), date = System.currentTimeMillis()),
+        )
+        app.version.value++
+        aller(Ecran.Performances)
+        attendre("Reçus intacts")
+        photographier("10-performances")
+        ecran.onNodeWithText("Partager le résultat").performScrollTo()
+        photographier("11-performances-resultat")
+    }
+
+    @Test fun ecrireUnTexte() {
+        aller(Ecran.Conversation(junior))
+        attendre("Prends le chargeur")
+        ecran.onNode(hasSetTextAction()).performTextInput("J’arrive dans dix minutes")
+        attendre("1 SMS")
+        photographier("20-saisie")
+        ecran.onNodeWithContentDescription("Envoyer").performClick()
+        ecran.waitUntil(10_000) { app.base.messages(junior).last().texte == "J’arrive dans dix minutes" }
+        ecran.waitUntil(30_000) { app.base.messages(junior).last().etat == EtatMessage.EN_COURS }
+        assertTrue("les messages affichés sont lus", app.base.messages(junior).all { it.lu })
+    }
+
+    @Test fun envoyerPuisAnnulerUnePhoto() {
+        aller(Ecran.EnvoiPhoto(junior, deposerPhoto()))
+        attendre("telle que Junior", 90)
+        ecran.onNodeWithText("Normale").performScrollTo().performClick()
+        attendre("telle que Junior", 90)
+        val nb = app.moteur.nbSmsImage(app.base.contact(junior)!!, Mode.NORMALE)
+        ecran.onNodeWithText("Envoyer $nb SMS").performClick()
+        attendre("5 SMS sur $nb", 60)
+        photographier("21-envoi-en-cours")
+        ecran.onNodeWithText("Annuler").performClick()
+        attendre("Annulé")
+        val m = app.base.messages(junior).last()
+        assertEquals(Mode.NORMALE, m.mode)
+        assertNotNull(app.photos.lire(m.image!!))
+    }
+
+    @Test fun accepterUneInvitation() {
+        aller(Ecran.Conversations)
+        attendre("Accepter, 1 SMS")
+        ecran.onNodeWithText("Accepter, 1 SMS").performClick()
+        ecran.waitUntil(15_000) { app.base.contact(paul)!!.etat == EtatContact.NON_VERIFIE }
+        attendre("Paul Essomba")
+        ecran.waitUntil(15_000) { app.base.controles().isEmpty() }
+    }
+
+    @Test fun supprimerUneConversation() {
+        aller(Ecran.Conversation(estelle))
+        attendre("Superbe")
+        ecran.onNode(hasContentDescription("Plus d’options")).performClick()
+        ecran.onNode(hasText("Supprimer la conversation")).performClick()
+        photographier("22-suppression")
+        ecran.onNode(hasText("Supprimer")).performClick()
+        ecran.waitUntil(10_000) { app.base.messages(estelle).isEmpty() }
+        assertNotNull(app.base.contact(estelle))
+    }
+
+    @Test fun mesurerLeTelephone() {
+        aller(Ecran.Performances)
+        ecran.onNodeWithText("Mesurer ce téléphone").performClick()
+        attendre("Mesurer à nouveau", 180)
+        photographier("23-performances-mesurees")
+        assertNotNull(Vitesse.lire(app.reglages.performances))
+    }
+}

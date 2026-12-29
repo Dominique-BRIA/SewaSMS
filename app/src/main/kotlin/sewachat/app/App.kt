@@ -1,0 +1,141 @@
+package sewachat.app
+
+import android.Manifest
+import android.app.AlarmManager
+import android.app.Application
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.PowerManager
+import android.os.SystemClock
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import sewachat.app.ui.Navigation
+import sewachat.codec.Codec
+import sewachat.protocole.CodeVerification
+import sewachat.protocole.Contact
+import sewachat.protocole.Evenements
+import sewachat.protocole.Message
+import sewachat.protocole.Mode
+import sewachat.protocole.Moteur
+import sewachat.protocole.Transport
+import sewachat.transport.Destinataire
+import sewachat.transport.EmetteurSms
+
+class App : Application(), Destinataire, Evenements {
+    val portee = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Change à chaque modification de la base : les écrans relisent alors leurs données. */
+    val version = MutableStateFlow(0L)
+    val navigation = Navigation()
+
+    lateinit var base: BaseSqlite private set
+    lateinit var reglages: Reglages private set
+    lateinit var repertoire: Repertoire private set
+    lateinit var photos: Photos private set
+    lateinit var moteur: Moteur private set
+    lateinit var pompe: Pompe private set
+    lateinit var notifications: Notifications private set
+    private lateinit var maCle: ByteArray
+    private val calcul = Mutex()
+
+    override fun onCreate() {
+        super.onCreate()
+        base = BaseSqlite(this)
+        reglages = Reglages(this)
+        repertoire = Repertoire(this)
+        photos = Photos(this, base)
+        notifications = Notifications(this)
+        val cles = reglages.cles()
+        maCle = cles.publique
+        moteur = Moteur(base, cles, System::currentTimeMillis, this)
+        pompe = Pompe(portee, moteur, EmetteurSms(this), ::preparerNette, ::programmerReveil)
+        val verrou = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "sewachat:envoi")
+        verrou.setReferenceCounted(false)
+        portee.launch {
+            pompe.occupee.collect { occupee ->
+                if (occupee) {
+                    verrou.acquire(20 * Moteur.MINUTE)
+                    garderEveillee()
+                } else verrou.release()
+            }
+        }
+        portee.launch { base.purgerOriginaux(System.currentTimeMillis() - 7 * Moteur.JOUR) }
+        if (smsAutorises) pompe.relancer()
+    }
+
+    val smsAutorises
+        get() = listOf(Manifest.permission.SEND_SMS, Manifest.permission.RECEIVE_SMS)
+            .all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+
+    // ------------------------------------------------------------------ Moteur
+
+    override fun change() {
+        version.update { it + 1 }
+        if (smsAutorises) pompe.relancer()
+    }
+
+    override fun invitationRecue(c: Contact) { portee.launch { notifications.invitation(c) } }
+    override fun messageRecu(c: Contact, m: Message) { portee.launch { notifications.message(c, m) } }
+
+    override fun smsRecu(expediteur: String, transport: Transport, octets: ByteArray, fini: () -> Unit) {
+        portee.launch {
+            try {
+                val numero = repertoire.international(expediteur) ?: return@launch
+                moteur.recevoir(numero, transport, octets) { repertoire.nom(it) ?: Repertoire.afficher(it) }
+            } finally {
+                fini()
+            }
+        }
+    }
+
+    private suspend fun preparerNette() {
+        val t = moteur.nettePreparable() ?: return
+        val c = base.contact(t.numero)
+        val photo = t.idMessage?.let { photos.original(it) }
+        val mode = Mode.parK(t.k)
+        val octets = if (c == null || photo == null || mode == null) null else runCatching { Codec.encoder(photo, moteur.budget(c, mode, true)) }.getOrNull()
+        moteur.fournirNette(t.id, octets)
+    }
+
+    /** Le code à comparer avec un contact, ou null si les clés ne sont pas encore échangées. */
+    suspend fun codeVerification(numero: String): List<String>? = withContext(Dispatchers.Default) {
+        calcul.withLock {
+            val c = base.contact(numero) ?: return@withLock null
+            val cle = c.clePublique ?: return@withLock null
+            val moi = reglages.maMoitie ?: CodeVerification.moitie(maCle).also { reglages.maMoitie = it }
+            val autre = c.moitieCode ?: CodeVerification.moitie(cle).also { moteur.definirMoitie(numero, cle, it) }
+            CodeVerification.code(moi, autre)
+        }
+    }
+
+    // ------------------------------------------------------------------ Arrière-plan
+
+    private fun garderEveillee() {
+        try {
+            startForegroundService(Intent(this, ServiceEnvoi::class.java))
+        } catch (e: IllegalStateException) {
+            // Interdit en arrière-plan sur les Android récents : on passe par une tâche.
+            TacheEnvoi.programmer(this)
+        }
+    }
+
+    private fun programmerReveil(date: Long) {
+        val i = PendingIntent.getBroadcast(this, 0, Intent(this, Reveil::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val dans = maxOf(5_000, date - System.currentTimeMillis())
+        getSystemService(AlarmManager::class.java).setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + dans, i)
+    }
+}
+
+/** Lance une action du moteur hors du fil d'affichage. */
+fun App.agir(action: App.() -> Unit) { portee.launch { action() } }
+
+val Context.app get() = applicationContext as App
