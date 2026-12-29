@@ -25,7 +25,14 @@ class Repertoire(private val contexte: Context) {
     fun international(numero: String): String? {
         val propre = numero.filter { it.isDigit() || it == '+' }
         if (propre.count { it.isDigit() } < 6) return null
-        return PhoneNumberUtils.formatNumberToE164(numero, pays) ?: propre.takeIf { it.startsWith("+") && it.length in 9..16 }
+        PhoneNumberUtils.formatNumberToE164(numero, pays)?.let { return it }
+        // Un Android ancien ne connaît pas les préfixes récents : on complète alors le numéro nous-mêmes.
+        return when {
+            propre.startsWith("+") -> propre.takeIf { it.length in 9..16 }
+            pays == "CM" && propre.length == 9 && propre[0] in "26" -> "+237$propre"
+            propre.length in 10..15 && propre[0] != '0' -> "+$propre"
+            else -> null
+        }
     }
 
     fun nom(numero: String): String? {

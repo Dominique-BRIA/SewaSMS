@@ -213,6 +213,15 @@ class EcransTest {
         assertNotNull(app.base.contact(estelle))
     }
 
+    @Test fun numerosCamerounais() {
+        val r = app.repertoire
+        assertEquals("+237699000001", r.international("+237 6 99 00 00 01"))
+        assertEquals("+237620000001", r.international("237620000001"))
+        assertEquals(null, r.international("MTN"))
+        assertEquals(null, r.international("8787"))
+        assertEquals("+237 6 99 00 00 01", Repertoire.afficher("+237699000001"))
+    }
+
     @Test fun mesurerLeTelephone() {
         aller(Ecran.Performances)
         ecran.onNodeWithText("Mesurer ce téléphone").performClick()
