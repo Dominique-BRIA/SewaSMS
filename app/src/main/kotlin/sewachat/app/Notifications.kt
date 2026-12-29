@@ -30,7 +30,7 @@ class Notifications(private val c: Context) {
     fun envoi(): Notification = Notification.Builder(c, "envoi").setSmallIcon(R.drawable.ic_message_square)
         .setContentTitle("SewaChat échange des SMS").setContentIntent(ouvrir(null)).setOngoing(true).build()
 
-    fun invitation(k: Contact) = afficher(k, if (k.cleChangee) "A changé de téléphone. Ouvrez pour répondre." else "Vous invite sur SewaChat")
+    fun cleChangee(k: Contact) = afficher(k, "A changé de téléphone. Ouvrez pour continuer.")
 
     fun message(k: Contact, m: Message) = afficher(
         k,

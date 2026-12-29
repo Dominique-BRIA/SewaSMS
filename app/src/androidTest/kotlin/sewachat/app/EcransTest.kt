@@ -62,8 +62,9 @@ class EcransTest {
         b.enregistrer(Contact(estelle, "Estelle Fotso", EtatContact.VERIFIE, clePublique = cle))
         b.enregistrer(Contact(junior, "Junior Mbarga", EtatContact.NON_VERIFIE, clePublique = cle))
         b.enregistrer(Contact(maman, "Maman", EtatContact.NON_VERIFIE, clePublique = cle))
-        b.enregistrer(Contact(paul, "Paul Essomba", EtatContact.INVITANT, cleEnAttente = cle, dateInvitation = t))
-        b.enregistrer(Contact(aline, "Aline Ngo", EtatContact.INVITE, dateInvitation = t - 86_400_000))
+        // Paul n'a pas encore répondu au premier message, Aline n'a jamais répondu.
+        b.enregistrer(Contact(paul, "Paul Essomba", EtatContact.ATTENTE, dateCle = t, nbCles = 1))
+        b.enregistrer(Contact(aline, "Aline Ngo", EtatContact.ATTENTE, dateCle = t - 86_400_000, nbCles = 3))
         val apercu = b.ecrireImage(Codec.encoder(photo, 1005)!!)
         fun texte(n: String, recu: Boolean, s: String, age: Int, e: EtatMessage = if (recu) EtatMessage.ARRIVE else EtatMessage.RECU, lu: Boolean = true) =
             b.ajouter(Message(numero = n, recu = recu, genre = Genre.TEXTE, texte = s, etat = e, date = t - age * 60_000L, lu = lu))
@@ -74,6 +75,8 @@ class EcransTest {
         texte(junior, true, "On se retrouve à 15 h devant la gare", 12, lu = false)
         texte(junior, true, "Prends le chargeur", 11, lu = false)
         texte(maman, false, "Je passe dimanche", 1600, EtatMessage.NON_CONFIRME)
+        texte(paul, false, "Bonjour Paul, c’est mon nouveau numéro", 1, EtatMessage.ATTENTE)
+        texte(aline, false, "Tu as le bus de 17 h ?", 1700, EtatMessage.ATTENTE)
         app.reglages.performances = null
         app.version.value++
     }
@@ -122,12 +125,19 @@ class EcransTest {
         theme = t.name.lowercase()
         app.reglages.changer { it.copy(theme = t) }
         aller(Ecran.Conversations)
-        attendre("Vous invite sur SewaChat")
+        attendre("Paul Essomba")
         photographier("01-conversations")
 
         aller(Ecran.Conversation(estelle))
         attendre("Demander la version nette")
         photographier("02-conversation")
+
+        aller(Ecran.Conversation(paul))
+        attendre("Vos messages partiront dès que le téléphone de Paul aura répondu.")
+        photographier("12-en-attente")
+        aller(Ecran.Conversation(aline))
+        attendre("Réessayer, 1 SMS")
+        photographier("13-sans-reponse")
 
         aller(Ecran.EnvoiPhoto(estelle, deposerPhoto()))
         attendre("telle qu’Estelle", 90)
@@ -195,13 +205,34 @@ class EcransTest {
         assertNotNull(app.photos.lire(m.image!!))
     }
 
-    @Test fun accepterUneInvitation() {
-        aller(Ecran.Conversations)
-        attendre("Accepter, 1 SMS")
-        ecran.onNodeWithText("Accepter, 1 SMS").performClick()
-        ecran.waitUntil(15_000) { app.base.contact(paul)!!.etat == EtatContact.NON_VERIFIE }
-        attendre("Paul Essomba")
-        ecran.waitUntil(15_000) { app.base.controles().isEmpty() }
+    @Test fun ecrireAUnNouveauNumero() {
+        val nouveau = "+237671000006"
+        aller(Ecran.NouveauMessage)
+        ecran.onNode(hasSetTextAction()).performTextInput("671000006")
+        attendre("Écrire à ce numéro")
+        ecran.onNodeWithText("Écrire à ce numéro").performClick()
+        attendre("Le premier message coûte 1 SMS de plus")
+        assertEquals("rien ne part avant le premier message", 0, app.base.contact(nouveau)!!.nbCles)
+        ecran.onNode(hasSetTextAction()).performTextInput("Bonjour")
+        attendre("2 SMS")
+        photographier("24-premier-message")
+        ecran.onNodeWithContentDescription("Envoyer").performClick()
+        ecran.waitUntil(15_000) { app.base.contact(nouveau)!!.let { it.etat == EtatContact.ATTENTE && it.dateCle > 0 } }
+        attendre("aura répondu")
+        assertEquals(EtatMessage.ATTENTE, app.base.messages(nouveau).single().etat)
+        ecran.onNodeWithText("Annuler").performClick()
+        attendre("Annulé")
+    }
+
+    @Test fun contactVerifieQuiChangeDeTelephone() {
+        val autre = Cles(ByteArray(32) { 9 }).publique
+        app.base.enregistrer(app.base.contact(estelle)!!.copy(cleEnAttente = autre))
+        app.version.value++
+        aller(Ecran.Conversation(estelle))
+        attendre("Continuer, 1 SMS")
+        photographier("25-telephone-change")
+        ecran.onNodeWithText("Continuer, 1 SMS").performClick()
+        ecran.waitUntil(15_000) { app.base.contact(estelle)!!.let { it.etat == EtatContact.NON_VERIFIE && it.clePublique.contentEquals(autre) } }
     }
 
     @Test fun supprimerUneConversation() {

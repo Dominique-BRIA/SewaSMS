@@ -10,7 +10,7 @@ import java.io.File
 import java.util.UUID
 
 /** La base du téléphone. [nom] null : base en mémoire, pour les essais. */
-class BaseSqlite(contexte: Context, nom: String? = "sewachat.db") : SQLiteOpenHelper(contexte, nom, null, 1), Stockage {
+class BaseSqlite(contexte: Context, nom: String? = "sewachat.db") : SQLiteOpenHelper(contexte, nom, null, 2), Stockage {
     private val dossier = File(contexte.filesDir, if (nom == null) "images-essai" else "images").apply { mkdirs() }
     private val db by lazy { writableDatabase }
 
@@ -42,7 +42,10 @@ class BaseSqlite(contexte: Context, nom: String? = "sewachat.db") : SQLiteOpenHe
         ).forEach { db.execSQL(it) }
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, de: Int, vers: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, de: Int, vers: Int) {
+        // Version 1.0 : les invitations sans suite deviennent des contacts ordinaires, reliés au premier message.
+        if (de < 2) db.execSQL("UPDATE contact SET etat='NOUVEAU', nb_invitations=0, cle_en_attente=NULL WHERE etat IN ('INVITE', 'INVITANT')")
+    }
 
     override fun <T> transaction(bloc: () -> T): T {
         db.beginTransaction()
@@ -101,9 +104,9 @@ class BaseSqlite(contexte: Context, nom: String? = "sewachat.db") : SQLiteOpenHe
         db.insertWithOnConflict(
             "contact", null,
             valeurs(
-                "numero" to c.numero, "nom" to c.nom, "etat" to c.etat, "date_invitation" to c.dateInvitation, "nb_invitations" to c.nbInvitations,
+                "numero" to c.numero, "nom" to c.nom, "etat" to c.etat, "date_invitation" to c.dateCle, "nb_invitations" to c.nbCles,
                 "cle_publique" to c.clePublique, "cle_en_attente" to c.cleEnAttente, "compteur_en_attente" to c.compteurEnAttente,
-                "date_acceptation" to c.dateAcceptation, "moitie_code" to c.moitieCode, "compteur_envoi" to c.compteurEnvoi,
+                "date_acceptation" to c.dateLiaison, "moitie_code" to c.moitieCode, "compteur_envoi" to c.compteurEnvoi,
                 "compteur_reception" to c.compteurReception, "taux_perte" to c.tauxPerte, "transport" to c.transport,
             ),
             SQLiteDatabase.CONFLICT_REPLACE,

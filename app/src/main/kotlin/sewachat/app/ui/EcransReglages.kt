@@ -173,7 +173,7 @@ fun EcranPerformances(n: Navigation) {
                         Modifier.padding(horizontal = 16.dp), style = Style.moyen, color = couleurs.secondaire,
                     )
                     val liste = contacts
-                    if (liste != null && liste.isEmpty()) Text("Invitez d’abord un contact depuis « Nouveau message ».", Modifier.padding(16.dp), style = Style.normal, color = couleurs.texte)
+                    if (liste != null && liste.isEmpty()) Text("Écrivez d’abord à un contact. Il apparaîtra ici dès que son téléphone aura répondu.", Modifier.padding(16.dp), style = Style.normal, color = couleurs.texte)
                     else if (liste != null) {
                         val numero = choisi ?: liste.first().numero
                         Text("Contact", Modifier.padding(start = 16.dp, top = 12.dp), style = Style.moyenFort, color = couleurs.texte)

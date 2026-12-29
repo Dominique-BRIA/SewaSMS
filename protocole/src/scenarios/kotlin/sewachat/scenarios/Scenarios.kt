@@ -2,7 +2,6 @@ package sewachat.scenarios
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -17,22 +16,76 @@ abstract class Scenarios {
     private val Banc.contactB get() = a.s.contact(b.numero)!!
     private fun Banc.recusParB() = b.s.messages(a.numero).filter { it.recu }
 
-    @Test fun invitationPuisTexte() {
+    @Test fun premierMessageSansRienAccepter() {
         val n = banc()
-        n.a.moteur.inviter(n.b.numero, "B")
-        n.attendre(15)
-        assertEquals(EtatContact.INVITANT, n.b.s.contact(n.a.numero)!!.etat)
-        assertEquals("aucune réponse sans accord", 0, n.b.envoyes)
-        n.b.moteur.accepter(n.a.numero)
-        n.attendre(15)
-        assertEquals(EtatContact.NON_VERIFIE, n.contactB.etat)
-        assertEquals(1, n.a.envoyes)
-        assertEquals(1, n.b.envoyes)
-        val id = n.a.moteur.envoyerTexte(n.b.numero, "Bonjour, le bus arrive à 17 h")!!
+        n.a.moteur.ouvrir(n.b.numero, "B")
         n.attendre(20)
-        assertEquals("Bonjour, le bus arrive à 17 h", n.recusParB().single().texte)
+        assertEquals("ouvrir une conversation ne coûte rien", 0, n.a.envoyes)
+        assertEquals(2, n.a.moteur.nbSmsTexte(n.contactB, "Bonjour"))
+        val id = n.a.moteur.envoyerTexte(n.b.numero, "Bonjour, le bus arrive à 17 h")!!
+        n.a.moteur.envoyerTexte(n.b.numero, "Prends un parapluie")
+        assertEquals(EtatMessage.ATTENTE, n.a.s.message(id)!!.etat)
+        n.attendre(40)
+        assertEquals(setOf("Bonjour, le bus arrive à 17 h", "Prends un parapluie"), n.recusParB().map { it.texte }.toSet())
         assertEquals(EtatMessage.RECU, n.a.s.message(id)!!.etat)
-        assertEquals("un seul SMS pour un texte court", 2, n.a.envoyes)
+        assertEquals("une clé et deux textes", 3, n.a.envoyes)
+        assertEquals("une clé et deux accusés", 3, n.b.envoyes)
+        assertEquals(1, n.a.moteur.nbSmsTexte(n.contactB, "Bonjour"))
+        // Dans l'autre sens, tout est déjà en place.
+        n.b.moteur.envoyerTexte(n.a.numero, "Merci")
+        n.attendre(20)
+        assertEquals("Merci", n.a.s.messages(n.b.numero).last().texte)
+    }
+
+    @Test fun premierContactParUnePhoto() {
+        val n = banc()
+        n.bloques = setOf(Transport.BINAIRE)
+        n.a.moteur.ouvrir(n.b.numero, "B")
+        val image = Random(3).nextBytes(n.a.moteur.budget(n.contactB, Mode.APERCU))
+        n.a.moteur.envoyerImage(n.b.numero, image, Mode.APERCU, Mode.NORMALE)
+        n.attendre(260)
+        val m = n.recusParB().single()
+        assertArrayEquals(image, n.b.s.lireImage(m.image!!))
+        assertEquals(Mode.APERCU, m.mode)
+    }
+
+    @Test fun lesDeuxEcriventEnMemeTemps() {
+        val n = banc()
+        n.a.moteur.ouvrir(n.b.numero, "B")
+        n.b.moteur.ouvrir(n.a.numero, "A")
+        n.a.moteur.envoyerTexte(n.b.numero, "Tu es là ?")
+        n.b.moteur.envoyerTexte(n.a.numero, "Je t'écris")
+        n.attendre(60)
+        assertEquals("Tu es là ?", n.recusParB().single().texte)
+        assertEquals("Je t'écris", n.a.s.messages(n.b.numero).single { it.recu }.texte)
+        assertTrue(n.a.envoyes <= 4 && n.b.envoyes <= 4)
+    }
+
+    @Test fun personneNeRepond() {
+        val n = banc()
+        n.bloques = Transport.entries.toSet()
+        n.a.moteur.ouvrir(n.b.numero, "B")
+        val id = n.a.moteur.envoyerTexte(n.b.numero, "Allô")!!
+        n.attendre(1200)
+        assertEquals("une clé par mode d'envoi, puis plus rien", 3, n.a.envoyes)
+        assertTrue(n.a.moteur.sansReponse(n.contactB))
+        assertEquals(EtatMessage.ATTENTE, n.a.s.message(id)!!.etat)
+        n.bloques = emptySet()
+        n.a.moteur.relier(n.b.numero)
+        n.attendre(30)
+        assertEquals("Allô", n.recusParB().single().texte)
+    }
+
+    @Test fun annulationAvantLaReponse() {
+        val n = banc()
+        n.bloques = Transport.entries.toSet()
+        n.a.moteur.ouvrir(n.b.numero, "B")
+        val id = n.a.moteur.envoyerTexte(n.b.numero, "Allô")!!
+        n.attendre(20)
+        n.a.moteur.annuler(id)
+        n.attendre(600)
+        assertEquals(EtatMessage.ANNULE, n.a.s.message(id)!!.etat)
+        assertEquals("plus de relance sans message à envoyer", 1, n.a.envoyes)
     }
 
     @Test fun texteLongDansLesTroisTransports() {
@@ -147,34 +200,62 @@ abstract class Scenarios {
         assertTrue(n.b.s.transfertsActifs().isEmpty())
     }
 
-    @Test fun nouvelleCleMiseEnAttente() {
+    private fun cle(k: ByteArray) = Trame(TypeTrame.KEY, 0, 0, 0, k + byteArrayOf(0, 0, 0, 0)).octets()
+
+    @Test fun nouvelleCleDUnContactVerifie() {
         val n = banc()
         n.lier()
+        n.a.moteur.verifier(n.b.numero, true)
         val ancienne = n.contactB.clePublique!!
         n.attendre(200)
         val nouvelle = Cles.nouvelles().publique
-        n.a.moteur.recevoir(n.b.numero, Transport.BINAIRE, Trame(TypeTrame.KEY, 0, 0, 0, nouvelle + byteArrayOf(0, 0, 0, 0)).octets())
-        assertArrayEquals(ancienne, n.contactB.clePublique)
+        n.a.moteur.recevoir(n.b.numero, Transport.BINAIRE, cle(nouvelle))
+        assertArrayEquals("rien ne change sans l'utilisateur", ancienne, n.contactB.clePublique)
         assertTrue(n.contactB.cleChangee)
-        assertEquals(1, n.a.invitations.size)
+        assertEquals(1, n.a.clesChangees.size)
+        val id = n.a.moteur.envoyerTexte(n.b.numero, "Secret")!!
+        assertTrue("rien ne part avant sa décision", n.a.s.transfertsDuMessage(id).isEmpty())
         val compteur = n.contactB.compteurEnvoi
-        n.a.moteur.accepter(n.b.numero)
+        n.a.moteur.relier(n.b.numero)
         assertArrayEquals(nouvelle, n.contactB.clePublique)
         assertEquals(EtatContact.NON_VERIFIE, n.contactB.etat)
-        assertEquals("le compteur d'envoi ne recule jamais", compteur, n.contactB.compteurEnvoi)
+        assertEquals("le message en attente repart", 1, n.a.s.transfertsDuMessage(id).size)
+        assertEquals("le compteur d'envoi ne recule jamais", compteur + 1, n.contactB.compteurEnvoi)
     }
 
-    @Test fun suspensionPuisNouvelleInvitation() {
+    @Test fun nouvelleCleDUnContactNonVerifie() {
+        val n = banc()
+        n.lier()
+        n.attendre(200)
+        val nouvelle = Cles.nouvelles().publique
+        val avant = n.a.envoyes
+        repeat(5) { n.a.moteur.recevoir(n.b.numero, Transport.BINAIRE, cle(nouvelle)) }
+        assertArrayEquals(nouvelle, n.contactB.clePublique)
+        assertTrue(n.a.clesChangees.isEmpty())
+        n.attendre(20)
+        assertEquals("une seule réponse pour des clés répétées", avant + 1, n.a.envoyes)
+    }
+
+    @Test fun reinstallationChezLeDestinataire() {
+        val n = banc()
+        n.lier()
+        n.attendre(60)
+        // B réinstalle l'application : il a perdu ses contacts et sa clé.
+        n.b.reinstaller(stockage("b2"))
+        val id = n.a.moteur.envoyerTexte(n.b.numero, "Toujours là ?")!!
+        n.attendre(60)
+        assertEquals("Toujours là ?", n.recusParB().single().texte)
+        assertEquals(EtatMessage.RECU, n.a.s.message(id)!!.etat)
+    }
+
+    @Test fun suspensionPuisNouvelEchange() {
         val n = banc()
         n.lier()
         n.a.moteur.verifier(n.b.numero, false)
         assertEquals(EtatContact.SUSPENDU, n.contactB.etat)
         assertNull(n.a.moteur.envoyerTexte(n.b.numero, "non"))
         n.attendre(200)
-        n.a.moteur.inviter(n.b.numero, "B")
-        n.attendre(15)
-        assertNotNull(n.b.s.contact(n.a.numero)!!.cleEnAttente)
-        n.b.moteur.accepter(n.a.numero)
+        n.a.moteur.relier(n.b.numero)
         n.attendre(15)
         assertEquals(EtatContact.NON_VERIFIE, n.contactB.etat)
         n.a.moteur.envoyerTexte(n.b.numero, "oui")
@@ -182,20 +263,13 @@ abstract class Scenarios {
         assertEquals("oui", n.recusParB().single().texte)
     }
 
-    @Test fun invitationChangeDeTransport() {
+    @Test fun leModeStandardNePassePas() {
         val n = banc()
         n.bloques = setOf(Transport.BINAIRE)
-        n.a.moteur.inviter(n.b.numero, "B")
-        n.attendre(15)
-        assertNull(n.b.s.contact(n.a.numero))
-        n.a.moteur.inviter(n.b.numero, "B")
-        n.attendre(15)
-        n.b.moteur.accepter(n.a.numero)
-        n.attendre(15)
-        assertEquals(EtatContact.NON_VERIFIE, n.contactB.etat)
-        assertEquals(Transport.UNICODE, n.contactB.transport)
+        n.a.moteur.ouvrir(n.b.numero, "B")
         n.a.moteur.envoyerTexte(n.b.numero, "Par le secours")
-        n.attendre(20)
+        n.attendre(200)
+        assertEquals(Transport.UNICODE, n.contactB.transport)
         assertEquals("Par le secours", n.recusParB().single().texte)
     }
 

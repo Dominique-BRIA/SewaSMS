@@ -10,10 +10,14 @@ SewaChat est une messagerie Android qui échange des textes et des photos par SM
 
 ## Installer
 
-1. Téléchargez `SewaChat.apk` depuis la page [Releases](../../releases) sur chacun des deux téléphones (Android 8 ou plus récent).
-2. Ouvrez le fichier et acceptez l'installation. Android peut avertir que l'application ne vient pas du Play Store.
-3. Autorisez les SMS au premier lancement. Si ce choix est grisé : réglages de l'application, menu en haut à droite, « Autoriser les paramètres restreints ».
-4. Touchez « Nouveau message », puis invitez votre correspondant. Il doit accepter l'invitation.
+Google Play Protect bloque l'installation directe des applications qui lisent les SMS. L'installation se fait donc par câble, depuis un ordinateur Windows :
+
+1. Sur le téléphone : Paramètres, « À propos du téléphone », touchez sept fois « Numéro de build ». Puis, dans « Options pour les développeurs », activez « Débogage USB ».
+2. Branchez le téléphone à l'ordinateur et acceptez le message affiché sur le téléphone.
+3. Téléchargez [installer.bat](installer.bat), puis double-cliquez dessus. Il télécharge la dernière version et l'installe sur chaque téléphone branché. Il a besoin de l'outil « adb » de Google, fourni avec Android Studio ou les [platform-tools](https://developer.android.com/tools/releases/platform-tools).
+4. Débranchez le téléphone et désactivez « Débogage USB ».
+
+Touchez ensuite « Nouveau message », choisissez un contact qui a aussi SewaChat et écrivez. Les deux téléphones se relient seuls : le premier message coûte 1 SMS de plus, 3 au maximum si l'autre téléphone tarde à répondre. L'autre téléphone répond par 1 SMS.
 
 Les SMS sont ceux de votre forfait et sont facturés par votre opérateur.
 

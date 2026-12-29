@@ -15,11 +15,20 @@ class Banc(
     var bloques: Set<Transport> = emptySet()
     var saboter: ((ByteArray) -> ByteArray)? = null
 
-    inner class Telephone(val numero: String, val s: Stockage) {
-        val cles = Cles.nouvelles()
-        val invitations = ArrayList<Contact>()
-        val moteur = Moteur(s, cles, { heure }, object : Evenements {
-            override fun invitationRecue(c: Contact) { invitations += c }
+    inner class Telephone(val numero: String, s: Stockage) {
+        var s = s
+            private set
+        val clesChangees = ArrayList<Contact>()
+        var moteur = demarrer()
+            private set
+
+        fun reinstaller(neuf: Stockage) {
+            s = neuf
+            moteur = demarrer()
+        }
+
+        private fun demarrer() = Moteur(s, Cles.nouvelles(), { heure }, object : Evenements {
+            override fun cleChangee(c: Contact) { clesChangees += c }
         })
         var envoyes = 0
         var libre = 0L
@@ -60,11 +69,11 @@ class Banc(
         }
     }
 
+    /** Relie les deux téléphones sans laisser de message. */
     fun lier() {
-        a.moteur.inviter(b.numero, "B")
+        a.moteur.ouvrir(b.numero, "B")
+        a.moteur.relier(b.numero)
         attendre(15)
-        b.moteur.accepter(a.numero)
-        attendre(15)
-        check(a.s.contact(b.numero)!!.peutEcrire) { "Contact non établi" }
+        check(a.s.contact(b.numero)!!.peutEcrire && b.s.contact(a.numero)!!.peutEcrire) { "Téléphones non reliés" }
     }
 }

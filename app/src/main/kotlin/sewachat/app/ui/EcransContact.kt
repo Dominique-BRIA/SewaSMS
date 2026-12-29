@@ -54,13 +54,20 @@ import sewachat.protocole.*
 
 // ---------------------------------------------------------------------- Nouveau message
 
-private class Annuaire(val sewachat: List<Contact>, val invites: List<Contact>, val autres: List<Fiche>)
+private class Annuaire(val sewachat: List<Contact>, val autres: List<Fiche>)
 
 @Composable
 fun EcranNouveauMessage(n: Navigation) {
     val app = application
     var recherche by rememberSaveable { mutableStateOf("") }
     var autorise by remember { mutableStateOf(app.repertoire.autorise) }
+    val portee = rememberCoroutineScope()
+    fun ecrire(numero: String, nom: String) {
+        portee.launch {
+            withContext(Dispatchers.IO) { app.moteur.ouvrir(numero, nom) }
+            n.remplacer(Ecran.Conversation(numero))
+        }
+    }
     val demande = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { autorise = it }
     val fiches by produceState<List<Fiche>?>(null, autorise) { value = withContext(Dispatchers.IO) { runCatching { app.repertoire.tous() }.getOrDefault(emptyList()) } }
     val connus by donnees<List<Contact>?>(null) { base.contacts() }
@@ -69,65 +76,50 @@ fun EcranNouveauMessage(n: Navigation) {
             fun garde(nom: String, numero: String) = recherche.isBlank() || nom.contains(recherche, true) || numero.contains(recherche.filter { it.isDigit() }.ifEmpty { "-" })
             val c = k.filter { garde(it.nom, it.numero) }.sortedBy { it.nom.lowercase() }
             val numeros = k.map { it.numero }.toSet()
-            Annuaire(c.filter { it.etat != EtatContact.INVITE && it.etat != EtatContact.INVITANT }, c.filter { it.etat == EtatContact.INVITE }, f.filter { it.numero !in numeros && garde(it.nom, it.numero) })
+            // Les contacts du téléphone, et les numéros tapés à qui l'on n'a pas encore pu écrire.
+            val autres = c.filter { it.clePublique == null }.map { Fiche(it.numero, it.nom) } + f.filter { it.numero !in numeros && garde(it.nom, it.numero) }
+            Annuaire(c.filter { it.clePublique != null }, autres.sortedBy { it.nom.lowercase() })
         }
     }
     // Un numéro tapé qui n'est dans aucune liste.
     val tape = recherche.takeIf { r -> r.count { it.isDigit() } >= 8 && r.all { it.isDigit() || it in "+ .-()" } }?.let { app.repertoire.international(it) }
-        ?.takeIf { t -> tout != null && (tout.sewachat + tout.invites).none { it.numero == t } && tout.autres.none { it.numero == t } }
+        ?.takeIf { t -> tout != null && tout.sewachat.none { it.numero == t } && tout.autres.none { it.numero == t } }
 
     Column(Modifier.fillMaxSize()) {
         Barre("Nouveau message", retour = n::retour)
         Champ(recherche, "Nom ou numéro", Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp), R.drawable.ic_search) { recherche = it }
         if (tout == null) return@Column
         LazyColumn(Modifier.weight(1f).imePadding(), contentPadding = WindowInsets.navigationBars.asPaddingValues()) {
-            tape?.let { t -> item(key = "tape") { LigneInviter(Repertoire.afficher(t), "Nouveau numéro") { app.agir { moteur.inviter(t, Repertoire.afficher(t)) }; recherche = "" } } }
+            tape?.let { t -> item(key = "tape") { LigneContact(Repertoire.afficher(t), "Écrire à ce numéro") { ecrire(t, app.repertoire.nom(t) ?: Repertoire.afficher(t)) } } }
             if (tout.sewachat.isNotEmpty()) item(key = "s") { Titre("Sur SewaChat") }
             items(tout.sewachat, key = { it.numero }) { c -> LigneContact(c.nom, Repertoire.afficher(c.numero)) { n.remplacer(Ecran.Conversation(c.numero)) } }
-            if (tout.invites.isNotEmpty() || tout.autres.isNotEmpty()) item(key = "a") { Titre("Autres contacts") }
-            items(tout.invites, key = { it.numero }) { c ->
-                val etat = when {
-                    c.dateInvitation == 0L -> "Envoi de l’invitation"
-                    c.dateInvitation < 0 -> "Invitation non envoyée"
-                    jour(c.dateInvitation) == "Aujourd’hui" -> "Invitation envoyée à ${heure(c.dateInvitation)}"
-                    jour(c.dateInvitation) == "Hier" -> "Invitation envoyée hier"
-                    else -> "Invitation envoyée le ${jour(c.dateInvitation)}"
-                }
-                // Laisser le temps à la personne de répondre avant de proposer une relance.
-                val relance = c.dateInvitation < 0 || c.dateInvitation > 0 && System.currentTimeMillis() - c.dateInvitation > 2 * Moteur.MINUTE
-                LigneInviter(c.nom, etat, "Relancer, 1 SMS".takeIf { relance }) { app.agir { moteur.inviter(c.numero, c.nom) } }
-            }
-            items(tout.autres, key = { it.numero }) { f -> LigneInviter(f.nom, Repertoire.afficher(f.numero)) { app.agir { moteur.inviter(f.numero, f.nom) } } }
+            if (tout.autres.isNotEmpty()) item(key = "a") { Titre("Autres contacts") }
+            items(tout.autres, key = { it.numero }) { f -> LigneContact(f.nom, Repertoire.afficher(f.numero)) { ecrire(f.numero, f.nom) } }
             if (!autorise) item(key = "autoriser") {
                 Column(Modifier.padding(16.dp)) {
                     Text("Tapez un numéro, ou affichez les contacts de votre téléphone. Ils ne quittent pas ce téléphone.", style = Style.moyen, color = couleurs.secondaire)
                     BoutonSecond("Afficher mes contacts", Modifier.padding(top = 12.dp)) { demande.launch(Manifest.permission.READ_CONTACTS) }
                 }
-            } else if (tape == null && tout.sewachat.isEmpty() && tout.invites.isEmpty() && tout.autres.isEmpty()) item(key = "rien") {
-                Text(if (recherche.isBlank()) "Aucun contact. Tapez un numéro pour inviter quelqu’un." else "Aucun contact trouvé. Tapez un numéro complet.", Modifier.padding(16.dp), style = Style.normal, color = couleurs.secondaire)
+            } else if (tape == null && tout.sewachat.isEmpty() && tout.autres.isEmpty()) item(key = "rien") {
+                Text(if (recherche.isBlank()) "Aucun contact. Tapez le numéro de votre correspondant." else "Aucun contact trouvé. Tapez un numéro complet.", Modifier.padding(16.dp), style = Style.normal, color = couleurs.secondaire)
             }
             item(key = "aide") {
-                Text("La personne invitée doit déjà avoir SewaChat : sinon, elle ne voit pas l’invitation.", Modifier.padding(16.dp), style = Style.petit, color = couleurs.secondaire)
+                Text("Votre correspondant doit aussi avoir SewaChat, sinon il ne reçoit rien de lisible.", Modifier.padding(16.dp), style = Style.petit, color = couleurs.secondaire)
             }
         }
     }
 }
 
 @Composable
-private fun LigneContact(nom: String, detail: String, action: (@Composable () -> Unit)? = null, ouvrir: (() -> Unit)?) = Row(
-    Modifier.fillMaxWidth().then(if (ouvrir != null) Modifier.clickable(onClick = ouvrir) else Modifier).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+private fun LigneContact(nom: String, detail: String, ouvrir: () -> Unit) = Row(
+    Modifier.fillMaxWidth().clickable(onClick = ouvrir).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
     Avatar(nom)
     Column(Modifier.weight(1f).padding(start = 12.dp)) {
         Text(nom, style = Style.fort, color = couleurs.texte, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(detail, style = Style.moyen, color = couleurs.secondaire, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
-    action?.invoke()
 }
-
-@Composable
-private fun LigneInviter(nom: String, detail: String, bouton: String? = "Inviter, 1 SMS", inviter: () -> Unit) =
-    LigneContact(nom, detail, bouton?.let { { BoutonLien(it, action = inviter) } }, null)
 
 // ---------------------------------------------------------------------- Fiche du contact
 
@@ -174,8 +166,8 @@ fun EcranFiche(n: Navigation, numero: String) {
                 EtatContact.SUSPENDU -> Carte {
                     Column(Modifier.padding(16.dp)) {
                         Text("Envoi suspendu", style = Style.fort, color = couleurs.erreur)
-                        Text("Les codes étaient différents. Refaites l’invitation, puis comparez à nouveau.", Modifier.padding(top = 4.dp, bottom = 12.dp), style = Style.moyen, color = couleurs.secondaire)
-                        BoutonPrincipal("Refaire l’invitation, 1 SMS", Modifier.fillMaxWidth()) { app.agir { moteur.inviter(numero, c.nom) } }
+                        Text("Les codes étaient différents. Recommencez, puis comparez à nouveau les codes.", Modifier.padding(top = 4.dp, bottom = 12.dp), style = Style.moyen, color = couleurs.secondaire)
+                        BoutonPrincipal("Recommencer, 1 SMS", Modifier.fillMaxWidth()) { app.agir { moteur.relier(numero) } }
                     }
                 }
                 else -> Unit

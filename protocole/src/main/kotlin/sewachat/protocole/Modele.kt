@@ -8,19 +8,24 @@ enum class Mode(val k: Int) {
     }
 }
 
-enum class EtatContact { INVITE, INVITANT, NON_VERIFIE, VERIFIE, SUSPENDU }
+/**
+ * NOUVEAU : aucun échange encore. ATTENTE : notre clé est partie, l'autre téléphone n'a pas répondu.
+ * Les téléphones se relient seuls au premier message : l'utilisateur n'a rien à accepter.
+ */
+enum class EtatContact { NOUVEAU, ATTENTE, NON_VERIFIE, VERIFIE, SUSPENDU }
 
 data class Contact(
     val numero: String,
     val nom: String,
     val etat: EtatContact,
-    /** 0 : invitation en cours d'envoi. -1 : invitation refusée par le réseau. */
-    val dateInvitation: Long = 0,
-    val nbInvitations: Int = 0,
+    /** Dernier envoi de notre clé. 0 : en cours d'envoi. -1 : refusé par le réseau. */
+    val dateCle: Long = 0,
+    val nbCles: Int = 0,
     val clePublique: ByteArray? = null,
     val cleEnAttente: ByteArray? = null,
     val compteurEnAttente: Long = 0,
-    val dateAcceptation: Long = 0,
+    /** Dernière fois que les deux téléphones ont échangé leurs clés. */
+    val dateLiaison: Long = 0,
     val moitieCode: String? = null,
     val compteurEnvoi: Long = 0,
     val compteurReception: Long = 0,
@@ -29,7 +34,10 @@ data class Contact(
 ) {
     val peutEcrire get() = etat == EtatContact.NON_VERIFIE || etat == EtatContact.VERIFIE
 
-    /** Le contact a changé de téléphone ou réinstallé l'application. */
+    /** Faux si les codes étaient différents : rien ne part tant que l'échange n'est pas refait. */
+    val peutComposer get() = etat != EtatContact.SUSPENDU
+
+    /** Un contact vérifié a changé de téléphone ou réinstallé l'application : l'utilisateur doit le savoir avant de continuer. */
     val cleChangee get() = cleEnAttente != null && clePublique != null && !cleEnAttente.contentEquals(clePublique)
 }
 
@@ -232,7 +240,8 @@ interface Stockage {
 /** Ce que le moteur signale à l'application. */
 interface Evenements {
     fun change() {}
-    fun invitationRecue(c: Contact) {}
+    /** Un contact vérifié n'a plus la même clé. */
+    fun cleChangee(c: Contact) {}
     fun messageRecu(c: Contact, m: Message) {}
 }
 

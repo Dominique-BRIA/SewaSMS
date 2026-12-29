@@ -42,9 +42,10 @@ relayer 5556 5554 & relais2=$!
 essai() { # port, mon numéro, autre numéro, essai
   timeout 1500 adb -s "emulator-$1" shell am instrument -w -e moi "$2" -e autre "$3" -e class "sewachat.app.LiaisonTest#$4" $P.test/androidx.test.runner.AndroidJUnitRunner < /dev/null
 }
-essai 5556 $B $A invite > rapports/invite.txt 2>&1 & i=$!
-essai 5554 $A $B inviteur > rapports/inviteur.txt 2>&1
-wait $i
+essai 5556 $B $A lecteur > rapports/lecteur.txt 2>&1 & l=$!
+sleep 10
+essai 5554 $A $B ecrivain > rapports/ecrivain.txt 2>&1
+wait $l
 # L'application du second téléphone est ouverte, quittée, puis arrêtée par le système.
 adb -s emulator-5556 shell am start -W -n $P/sewachat.app.MainActivity > /dev/null
 sleep 3
@@ -60,7 +61,7 @@ essai 5556 $B $A recuPendantLeSommeil > rapports/sommeil.txt 2>&1
 kill $relais1 $relais2 2> /dev/null
 code=0
 [ -z "$endormi" ] || { echo "L'application n'était pas arrêtée"; code=1; }
-for f in inviteur invite ecrire sommeil; do
+for f in ecrivain lecteur ecrire sommeil; do
   echo "=== $f"; cat "rapports/$f.txt"
   grep -q "^OK (1 test)" "rapports/$f.txt" || code=1
 done

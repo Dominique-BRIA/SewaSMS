@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -42,6 +43,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import sewachat.app.R
 import sewachat.app.Repertoire
@@ -83,6 +85,15 @@ fun EcranConversation(n: Navigation, numero: String) {
         Barre("Conversation", retour = n::retour)
         Vide(R.drawable.ic_message_square, "Cette conversation n’existe plus.")
     }
+    // L'absence de réponse dépend de l'heure : l'écran la vérifie tant qu'il attend.
+    var tour by remember { mutableIntStateOf(0) }
+    if (c.etat == EtatContact.ATTENTE) LaunchedEffect(numero) {
+        while (true) {
+            delay(10_000)
+            tour++
+        }
+    }
+    val sansReponse = remember(tour, c) { app.moteur.sansReponse(c) }
 
     Column(Modifier.fillMaxSize()) {
         Barre(c.nom, Repertoire.afficher(numero), n::retour, avatar = c.nom, surTitre = { n.aller(Ecran.Fiche(numero)) }) {
@@ -101,7 +112,7 @@ fun EcranConversation(n: Navigation, numero: String) {
             }
         }
         BandeauReseau(reseau)
-        BandeauContact(c)
+        BandeauContact(c, sansReponse)
         val liste = rememberLazyListState()
         LaunchedEffect(dernier) { liste.scrollToItem(0) }
         LazyColumn(
@@ -128,8 +139,8 @@ fun EcranConversation(n: Navigation, numero: String) {
                 }
             }
         }
-        if (c.peutEcrire) Saisie(
-            texte, { texte = it }, if (texte.isBlank()) 0 else app.moteur.nbSmsTexte(c, texte.trim()),
+        if (c.peutComposer) Saisie(
+            texte, { texte = it }, if (texte.isBlank()) 0 else remember(texte, c, sansReponse) { app.moteur.nbSmsTexte(c, texte.trim()) },
             { photo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
         ) {
             val t = texte.trim()
@@ -151,32 +162,28 @@ fun ConfirmerSuppression(c: Contact, fermer: () -> Unit, apres: () -> Unit) {
     }
 }
 
-/** Ce qu'il faut régler avec ce contact avant de continuer. */
+/** Ce qu'il faut savoir ou régler avec ce contact. */
 @Composable
-private fun BandeauContact(c: Contact) {
+private fun BandeauContact(c: Contact, sansReponse: Boolean) {
     val app = application
     val qui = prenom(c.nom)
+    val relier: () -> Unit = { app.agir { moteur.relier(c.numero) } }
     when {
-        c.etat == EtatContact.INVITANT -> Bandeau(R.drawable.ic_message_square, "$qui vous invite sur SewaChat.") { Reponse(c, "Accepter, 1 SMS", "Ignorer") }
-        c.etat == EtatContact.INVITE -> Bandeau(R.drawable.ic_clock, "En attente de la réponse ${avec("de", qui)}.")
-        c.cleChangee -> Bandeau(R.drawable.ic_circle_alert, "$qui a changé de téléphone ou réinstallé SewaChat. En cas de doute, appelez avant d’accepter.") {
-            Reponse(c, "Accepter, 1 SMS", "Ignorer")
-        }
-        c.cleEnAttente != null -> Bandeau(R.drawable.ic_message_square, "$qui a renvoyé son invitation.") { Reponse(c, "Répondre, 1 SMS", "Ignorer") }
+        c.cleChangee -> Bandeau(R.drawable.ic_circle_alert, "$qui a changé de téléphone ou réinstallé SewaChat. En cas de doute, appelez avant de continuer.") { BoutonBandeau("Continuer, 1 SMS", relier) }
         c.etat == EtatContact.SUSPENDU -> Bandeau(
-            R.drawable.ic_circle_alert, "Vos messages pourraient être lus par quelqu’un d’autre. Refaites l’invitation, puis comparez à nouveau les codes.",
-        ) { BoutonPrincipal("Refaire l’invitation, 1 SMS", Modifier.padding(start = 16.dp, bottom = 12.dp)) { app.agir { moteur.inviter(c.numero, c.nom) } } }
+            R.drawable.ic_circle_alert, "Les codes étaient différents. Vos messages pourraient être lus par quelqu’un d’autre.",
+        ) { BoutonBandeau("Recommencer, 1 SMS", relier) }
+        c.etat == EtatContact.NOUVEAU -> Bandeau(R.drawable.ic_smartphone, "Le premier message coûte 1 SMS de plus, 3 au maximum, pour relier vos téléphones.")
+        c.etat == EtatContact.ATTENTE && c.dateCle < 0 -> Bandeau(R.drawable.ic_circle_alert, "Le SMS n’est pas parti. Vérifiez votre crédit.") { BoutonBandeau("Réessayer, 1 SMS", relier) }
+        sansReponse -> Bandeau(R.drawable.ic_circle_alert, "$qui n’a pas répondu. Vérifiez que son téléphone est allumé et que SewaChat y est installé.") {
+            BoutonBandeau("Réessayer, 1 SMS", relier)
+        }
+        c.etat == EtatContact.ATTENTE -> Bandeau(R.drawable.ic_clock, "Vos messages partiront dès que le téléphone ${avec("de", qui)} aura répondu.")
     }
 }
 
 @Composable
-private fun Reponse(c: Contact, oui: String, non: String) {
-    val app = application
-    Row(Modifier.padding(start = 16.dp, bottom = 12.dp), Arrangement.spacedBy(8.dp)) {
-        BoutonPrincipal(oui) { app.agir { moteur.accepter(c.numero) } }
-        BoutonSecond(non) { app.agir { moteur.ignorer(c.numero) } }
-    }
-}
+private fun BoutonBandeau(texte: String, action: () -> Unit) = BoutonPrincipal(texte, Modifier.padding(start = 16.dp, bottom = 12.dp), action = action)
 
 @Composable
 private fun Saisie(texte: String, changer: (String) -> Unit, nb: Int, photo: () -> Unit, envoyer: () -> Unit) {
@@ -236,9 +243,9 @@ private fun BulleMessage(n: Navigation, c: Contact, m: Message, envoi: Transfert
             Text(heure(m.date), style = Style.petit, color = couleurs.secondaire)
             if (!m.recu) EtatEnvoi(m)
         }
-        if (!m.recu && c.peutEcrire && (m.etat == EtatMessage.NON_CONFIRME || m.etat == EtatMessage.NON_ENVOYE))
+        if (!m.recu && c.peutComposer && (m.etat == EtatMessage.NON_CONFIRME || m.etat == EtatMessage.NON_ENVOYE))
             BoutonLien("Renvoyer", icone = R.drawable.ic_refresh_cw) { app.agir { moteur.renvoyer(m.id) } }
-        if (!m.recu && m.etat == EtatMessage.ATTENTE && envoi?.objectif == 1 && !reseauDisponible) BoutonLien("Annuler") { app.agir { moteur.annuler(m.id) } }
+        if (!m.recu && m.etat == EtatMessage.ATTENTE && (envoi == null || envoi.objectif == 1 && !reseauDisponible)) BoutonLien("Annuler") { app.agir { moteur.annuler(m.id) } }
         if (m.etat == EtatMessage.NON_ENVOYE) Text("Vérifiez votre crédit SMS.", marge, style = Style.petit, color = couleurs.secondaire)
     }
 }

@@ -20,7 +20,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import sewachat.app.R
-import sewachat.app.agir
 import sewachat.app.Reseau
 import sewachat.protocole.*
 
@@ -33,10 +32,9 @@ fun EcranConversations(n: Navigation) {
     val lignes by donnees<List<Ligne>?>(null) {
         val derniers = base.derniersMessages().associateBy { it.numero }
         val nonLus = base.nonLus()
-        base.contacts().filter { it.etat != EtatContact.INVITE || it.numero in derniers }
+        base.contacts().filter { it.numero in derniers || it.cleChangee }
             .map { Ligne(it, derniers[it.numero], nonLus[it.numero] ?: 0) }
-            // Les invitations à traiter d'abord, puis les conversations récentes.
-            .sortedWith(compareByDescending<Ligne> { it.contact.etat == EtatContact.INVITANT }.thenByDescending { it.dernier?.date ?: it.contact.dateAcceptation })
+            .sortedByDescending { it.dernier?.date }
     }
     val trouves by donnees(emptyList<Message>(), recherche) { if (recherche.length < 2) emptyList() else base.chercher(recherche) }
     val reseau by app.pompe.reseau.collectAsStateWithLifecycle()
@@ -46,14 +44,14 @@ fun EcranConversations(n: Navigation) {
         BandeauReseau(reseau)
         Box(Modifier.weight(1f).navigationBarsPadding().imePadding()) {
             val toutes = lignes
-            if (toutes != null && toutes.isEmpty()) Vide(R.drawable.ic_message_square, "Aucune conversation. Invitez une personne qui a SewaChat.")
+            if (toutes != null && toutes.isEmpty()) Vide(R.drawable.ic_message_square, "Aucune conversation. Écrivez à une personne qui a SewaChat.")
             else if (toutes != null) LazyColumn(contentPadding = PaddingValues(bottom = 80.dp)) {
                 item(key = "recherche") {
                     Champ(recherche, "Rechercher un contact ou un message", Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp), R.drawable.ic_search) { recherche = it }
                 }
                 val visibles = toutes.filter { recherche.isBlank() || it.contact.nom.contains(recherche, true) || it.contact.numero.contains(recherche) }
                 items(visibles, key = { it.contact.numero }) { l ->
-                    if (l.contact.etat == EtatContact.INVITANT) LigneInvitation(n, l.contact) else LigneConversation(l) { n.aller(Ecran.Conversation(l.contact.numero)) }
+                    LigneConversation(l) { n.aller(Ecran.Conversation(l.contact.numero)) }
                 }
                 if (trouves.isNotEmpty()) {
                     item(key = "messages") { Titre("Messages") }
@@ -75,31 +73,6 @@ fun BandeauReseau(r: Reseau) = when (r) {
     Reseau.DISPONIBLE -> Unit
     Reseau.ABSENT -> Bandeau(R.drawable.ic_radio_off, "Pas de réseau. L’envoi reprendra tout seul.")
     Reseau.CARTE_A_CHOISIR -> Bandeau(R.drawable.ic_smartphone, "Choisissez la carte SIM des SMS dans les réglages du téléphone.")
-}
-
-@Composable
-private fun LigneInvitation(n: Navigation, c: Contact) {
-    val app = application
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Avatar(c.nom)
-            Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                Text(c.nom, style = Style.fort, color = couleurs.texte, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("Vous invite sur SewaChat", style = Style.moyen, color = couleurs.texte)
-            }
-        }
-        Row(Modifier.padding(start = 56.dp, top = 8.dp), Arrangement.spacedBy(8.dp)) {
-            BoutonPrincipal("Accepter, 1 SMS") {
-                app.agir { moteur.accepter(c.numero) }
-                app.notifications.effacer(c.numero)
-                n.aller(Ecran.Conversation(c.numero))
-            }
-            BoutonSecond("Ignorer") {
-                app.agir { moteur.ignorer(c.numero) }
-                app.notifications.effacer(c.numero)
-            }
-        }
-    }
 }
 
 @Composable
@@ -130,7 +103,7 @@ private fun Resume(l: Ligne) {
     val m = l.dernier
     val couleur = if (l.nonLus > 0) c.texte else c.secondaire
     when {
-        l.contact.etat == EtatContact.SUSPENDU -> Icone(R.drawable.ic_circle_alert, 16.dp, c.erreur)
+        l.contact.cleChangee || l.contact.etat == EtatContact.SUSPENDU -> Icone(R.drawable.ic_circle_alert, 16.dp, c.erreur)
         m == null -> Unit
         m.etat == EtatMessage.NON_CONFIRME || m.etat == EtatMessage.NON_ENVOYE -> Icone(R.drawable.ic_circle_alert, 16.dp, c.erreur)
         m.etat == EtatMessage.RECU -> Icone(R.drawable.ic_check_check, 16.dp, couleur, "Reçu")
@@ -138,8 +111,9 @@ private fun Resume(l: Ligne) {
         m.genre == Genre.IMAGE -> Icone(R.drawable.ic_image, 16.dp, couleur)
     }
     val texte = when {
+        l.contact.cleChangee -> "A changé de téléphone"
         l.contact.etat == EtatContact.SUSPENDU -> "Envoi suspendu"
-        m == null -> "Vous pouvez vous écrire"
+        m == null -> ""
         m.etat == EtatMessage.NON_CONFIRME -> "Envoi non confirmé"
         m.etat == EtatMessage.NON_ENVOYE -> "Message non envoyé"
         m.genre == Genre.TEXTE -> m.texte.replace('\n', ' ')

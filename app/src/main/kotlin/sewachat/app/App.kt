@@ -83,7 +83,7 @@ class App : Application(), Destinataire, Evenements {
         if (smsAutorises) pompe.relancer()
     }
 
-    override fun invitationRecue(c: Contact) { portee.launch { notifications.invitation(c) } }
+    override fun cleChangee(c: Contact) { if (c.cleChangee) portee.launch { notifications.cleChangee(c) } }
     override fun messageRecu(c: Contact, m: Message) { portee.launch { notifications.message(c, m) } }
 
     override fun smsRecu(expediteur: String, transport: Transport, octets: ByteArray, fini: () -> Unit) {

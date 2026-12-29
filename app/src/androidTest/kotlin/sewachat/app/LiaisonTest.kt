@@ -73,13 +73,12 @@ class LiaisonTest {
     private fun etat(id: Long) = app.base.message(id)!!.etat
     private fun recus() = app.base.messages(autre).filter { it.recu }
 
-    @Test fun inviteur() {
-        // L'autre téléphone finit peut-être de démarrer : jusqu'à trois invitations, chacune par un mode différent.
-        assertTrue("invitation acceptée", (1..3).any {
-            app.moteur.inviter(autre, "B")
-            attendre("invitation $it", 60) { app.base.contact(autre)!!.peutEcrire }
-        })
-        Log.i("Liaison", "invitation reçue par ${app.base.contact(autre)!!.transport}")
+    @Test fun ecrivain() {
+        app.moteur.ouvrir(autre, "B")
+        val premier = app.moteur.envoyerTexte(autre, "Premier message")!!
+        // Sans réponse, la demande repart toutes les deux minutes par un autre mode d'envoi.
+        exiger("premier message reçu", 420) { etat(premier) == EtatMessage.RECU }
+        Log.i("Liaison", "reliés par ${app.base.contact(autre)!!.transport}")
         for (t in Transport.entries) {
             app.moteur.choisirTransport(autre, t)
             val id = app.moteur.envoyerTexte(autre, "Bonjour par $t, à bientôt")!!
@@ -100,11 +99,10 @@ class LiaisonTest {
         Log.i("Liaison", "CODE ${app.codeSync(autre)}")
     }
 
-    @Test fun invite() {
-        exiger("invitation arrivée", 240) { app.base.contact(autre)?.etat == EtatContact.INVITANT }
-        app.moteur.accepter(autre)
-        exiger("trois textes", 240) { recus().count { it.genre == Genre.TEXTE } == 3 }
-        assertEquals(Transport.entries.map { "Bonjour par $it, à bientôt" }, recus().map { it.texte })
+    /** Le second téléphone n'accepte rien : il est relié et reçoit, sans aucun geste. */
+    @Test fun lecteur() {
+        exiger("quatre textes", 660) { recus().count { it.genre == Genre.TEXTE } == 4 }
+        assertEquals(listOf("Premier message") + Transport.entries.map { "Bonjour par $it, à bientôt" }, recus().map { it.texte })
         exiger("aperçu", 180) { recus().any { it.genre == Genre.IMAGE } }
         val m = recus().last()
         assertEquals(Mode.NORMALE, m.modeMax)

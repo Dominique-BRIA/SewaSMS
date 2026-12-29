@@ -99,17 +99,18 @@ fun EcranEnvoiPhoto(n: Navigation, numero: String, uri: Uri) {
             )
             Text("Qualité", style = Style.fort, color = couleurs.texte)
             Column(Modifier.selectableGroup()) {
-                for (m in Mode.entries) LigneQualite(m, app.moteur.nbSmsImage(c, m), m == mode) {
+                for (m in Mode.entries) LigneQualite(m, app.moteur.nbSmsImage(c, m) - app.moteur.premierContact(c), m == mode) {
                     erreur = null
                     mode = m
                 }
             }
+            if (app.moteur.premierContact(c) > 0) Text("Premier message : 1 SMS de plus.", Modifier.padding(top = 8.dp), style = Style.petit, color = couleurs.secondaire)
             if (mode == Mode.APERCU) Interrupteur(
-                "Autoriser la version nette", "$qui pourra la demander pendant 7 jours : ${sms(app.moteur.nbSmsImage(c, Mode.NORMALE))} de plus", nette, Modifier.padding(top = 4.dp),
+                "Autoriser la version nette", "$qui pourra la demander pendant 7 jours : ${sms(app.moteur.nbSmsImage(c, Mode.NORMALE) - app.moteur.premierContact(c))} de plus", nette, Modifier.padding(top = 4.dp),
             ) { nette = it }
         }
         BoutonPrincipal(
-            "Envoyer ${sms(app.moteur.nbSmsImage(c, mode))}", Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp), R.drawable.ic_send_horizontal, actif = prete != null && c.peutEcrire,
+            "Envoyer ${sms(app.moteur.nbSmsImage(c, mode))}", Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp), R.drawable.ic_send_horizontal, actif = prete != null && c.peutComposer,
         ) {
             val p = photo ?: return@BoutonPrincipal
             val o = prete ?: return@BoutonPrincipal
