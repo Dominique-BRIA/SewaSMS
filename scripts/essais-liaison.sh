@@ -6,24 +6,28 @@ sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
 yes | "$sdk/sdkmanager" "$image" emulator platform-tools > /dev/null
 export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
 mkdir -p rapports
+# Un seul dossier de téléphones virtuels, pour l'outil qui les crée et pour l'émulateur.
+export ANDROID_AVD_HOME="$HOME/.android/avd"
+mkdir -p "$ANDROID_AVD_HOME"
+adb start-server
 for port in 5554 5556; do
-  echo no | "$sdk/avdmanager" create avd -f -n "tel$port" -k "$image" -d pixel_6 > /dev/null
+  echo no | "$sdk/avdmanager" create avd -f -n "tel$port" -k "$image" -d pixel_6 > /dev/null || exit 1
   emulator -avd "tel$port" -port $port -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2560 -cores 2 > "rapports/emulateur-$port.txt" 2>&1 &
 done
 preparer() {
   local a="adb -s emulator-$1"
-  $a wait-for-device
+  timeout 180 $a wait-for-device || { echo "Le téléphone $1 ne démarre pas"; cat "rapports/emulateur-$1.txt"; return 1; }
   for _ in $(seq 150); do [ "$($a shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done
   for _ in $(seq 60); do $a shell service check isms 2>/dev/null | grep -q ": found" && break; sleep 2; done
   for f in app-debug app-androidTest; do for _ in 1 2 3; do $a install -r -g "apk/$f.apk" && break; sleep 5; done; done
 }
 preparer 5554 & p=$!
-preparer 5556
-wait $p
+preparer 5556; q=$?
+wait $p && [ $q = 0 ] || exit 1
 sleep 15
 P=com.dominiquebria.sewachat
 essai() { # port, autre numéro, essai
-  adb -s "emulator-$1" shell am instrument -w -e autre "$2" -e class "sewachat.app.LiaisonTest#$3" $P.test/androidx.test.runner.AndroidJUnitRunner
+  timeout 1500 adb -s "emulator-$1" shell am instrument -w -e autre "$2" -e class "sewachat.app.LiaisonTest#$3" $P.test/androidx.test.runner.AndroidJUnitRunner
 }
 A=+15555215554
 B=+15555215556
