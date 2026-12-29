@@ -18,4 +18,5 @@ lancer com.dominiquebria.sewachat.test
 mkdir -p rapports
 adb pull /sdcard/Android/data/com.dominiquebria.sewachat/files/ecrans rapports/ || true
 adb logcat -d > rapports/journal.txt
+bash scripts/essai-apk-publie.sh || code=1
 exit $code
