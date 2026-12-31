@@ -14,6 +14,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import sewachat.codec.Codec
+import sewachat.codec.CodecVoix
 import sewachat.protocole.*
 import sewachat.transport.EmetteurSms
 import java.io.ByteArrayOutputStream
@@ -99,6 +100,11 @@ class LiaisonTest {
         exiger("texte modifié", 60) { app.base.message(dernier)!!.changement == Changement.MODIFIE }
         app.moteur.supprimerPourTous(id)
         exiger("photo supprimée", 60) { app.base.message(id)!!.changement == Changement.SUPPRIME }
+        val contact = app.base.contact(autre)!!
+        val voix = CodecVoix.encoder(voixDEssai(6), QualiteVoix.NORMALE.q, contact.transport.capacite, Moteur.SURCOUT, app.moteur.budget(contact, Mode.DETAILLEE))!!
+        Log.i("Liaison", "voix de 6 s : ${app.moteur.nbSmsVoix(contact, voix.size)} SMS")
+        val vocal = app.moteur.envoyerVoix(autre, voix)!!
+        exiger("message vocal reçu", 180) { etat(vocal) == EtatMessage.RECU }
         val mesure = app.moteur.mesurer(autre, 5)!!
         exiger("bilan reçu", 420) { app.base.mesures().first { it.id == mesure }.etat == EtatMesure.TERMINEE }
         val bilan = app.base.mesures().first { it.id == mesure }.bilan!!
@@ -122,6 +128,10 @@ class LiaisonTest {
         assertTrue(app.photos.lire(nette.image!!)!!.width >= 384)
         exiger("texte modifié", 120) { recus().any { it.texte == "Texte corrigé" && it.changement == Changement.MODIFIE } }
         exiger("photo supprimée", 60) { app.base.message(m.id)!!.changement == Changement.SUPPRIME }
+        exiger("message vocal", 180) { recus().any { it.genre == Genre.VOIX } }
+        val vocal = recus().last { it.genre == Genre.VOIX }
+        assertTrue("durée ${vocal.duree}", vocal.duree in 5000..7000)
+        assertNotNull(app.vocaux.lire(vocal.image!!))
         exiger("mesure terminée", 420) { app.base.mesures().any { it.etat == EtatMesure.TERMINEE } && app.base.controles().isEmpty() }
         Log.i("Liaison", "CODE ${app.codeSync(autre)}")
     }

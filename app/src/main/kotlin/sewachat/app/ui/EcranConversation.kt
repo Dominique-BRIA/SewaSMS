@@ -50,6 +50,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import sewachat.app.Dictee
 import sewachat.app.R
 import sewachat.app.Repertoire
 import sewachat.app.agir
@@ -88,6 +89,12 @@ fun EcranConversation(n: Navigation, numero: String) {
         }
     }
 
+    SuivreVoix(numero)
+    val dictee = app.dictee.etat.collectAsStateWithLifecycle().value?.takeIf { it.numero == numero }
+    val avis by app.dictee.avis.collectAsStateWithLifecycle()
+    var microRefuse by remember { mutableStateOf(false) }
+    var avertirVoix by remember { mutableStateOf<ByteArray?>(null) }
+    val micro = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { microRefuse = !it }
     val photo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let { n.aller(Ecran.EnvoiPhoto(numero, it)) } }
     val f = fil ?: return
     val c = f.contact ?: return Column(Modifier.fillMaxSize()) {
@@ -121,11 +128,11 @@ fun EcranConversation(n: Navigation, numero: String) {
         ) {
             // Une photo en cours d'arrivée, sauf si c'est la version nette d'un aperçu déjà affiché.
             val nette = f.messages.lastOrNull { it.nette == EtatNette.DEMANDEE }
-            val entrants = f.transferts.filter { !it.sortant && (it.type == TypeTrame.IMG || it.type == TypeTrame.IMG_CLAIR) && it.recus > 0 }
-            val pourNette = entrants.lastOrNull { nette != null && it.k == nette.modeMax?.k }
+            val entrants = f.transferts.filter { !it.sortant && (it.type == TypeTrame.IMG || it.type == TypeTrame.IMG_CLAIR || it.type.vocal) && it.recus > 0 }
+            val pourNette = entrants.lastOrNull { nette != null && !it.type.vocal && it.k == nette.modeMax?.k }
             items(entrants.filter { it.id != pourNette?.id }.reversed(), key = { "t${it.id}" }) { t ->
                 Bulle(true) {
-                    Text("Photo en cours de réception", style = Style.normal, color = couleurs.texte)
+                    Text(if (t.type.vocal) "Message vocal en cours de réception" else "Photo en cours de réception", style = Style.normal, color = couleurs.texte)
                     Avancement(minOf(t.recus, t.k), t.k)
                 }
             }
@@ -153,13 +160,29 @@ fun EcranConversation(n: Navigation, numero: String) {
             texte.isBlank() || aCorriger != null && texte.trim() == aCorriger.texte -> 0
             else -> remember(texte, c, aCorriger) { if (aCorriger != null) app.moteur.nbSmsCorrection(c, aCorriger, texte.trim()) else app.moteur.nbSmsTexte(c, texte.trim()) }
         }
+        fun envoyerVoix(octets: ByteArray) {
+            app.dictee.abandonner()
+            app.agir { moteur.envoyerVoix(numero, octets) }
+        }
         if (c.peutComposer) Saisie(
-            texte, { texte = it }, nb, aCorriger != null,
+            texte, { texte = it }, nb, aCorriger != null, c, dictee,
+            {
+                microRefuse = false
+                if (!app.enregistreur.autorise) micro.launch(android.Manifest.permission.RECORD_AUDIO) else app.dictee.commencer(numero)
+                app.dictee.etat.value?.etape == Dictee.Etape.MICRO
+            },
+            {
+                val prets = dictee?.octets
+                if (prets != null) { if (c.peutEcrire) envoyerVoix(prets) else avertirVoix = prets }
+                else app.dictee.terminer { if (c.peutEcrire) envoyerVoix(it) else avertirVoix = it }
+            },
             { photo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
             {
                 if (aCorriger != null) EnteteModification(
                     if (app.moteur.parCorrection(c, aCorriger)) "${prenom(c.nom)} recevra un nouveau SMS qui commence par « Correction : »." else "Le nouveau texte remplacera l’ancien.", ::finir,
                 )
+                else if (microRefuse) AvisVoix("SewaChat n’a pas accès au micro. Autorisez-le pour enregistrer un message vocal.", true) { microRefuse = false }
+                else avis?.let { AvisVoix(it, false) { app.dictee.avis.value = null } }
             },
         ) {
             val t = texte.trim()
@@ -172,6 +195,15 @@ fun EcranConversation(n: Navigation, numero: String) {
             }
         } else Spacer(Modifier.navigationBarsPadding())
     }
+    avertirVoix?.let { octets ->
+        Confirmation(
+            "Envoyer le message vocal", "${prenom(c.nom)} ne pourra l’écouter que si SewaChat est installé sur son téléphone. Il part sans chiffrement.",
+            "Envoyer quand même, ${sms(app.moteur.nbSmsVoix(c, octets.size))}", "Annuler", { avertirVoix = null }, efface = false,
+        ) {
+            app.dictee.abandonner()
+            app.agir { moteur.envoyerVoix(numero, octets) }
+        }
+    }
     aEffacer?.let { m -> SupprimerMessage(c, m) { aEffacer = null } }
     if (supprimer) ConfirmerSuppression(c, { supprimer = false }) { n.accueil() }
 }
@@ -180,7 +212,7 @@ fun EcranConversation(n: Navigation, numero: String) {
 fun ConfirmerSuppression(c: Contact, fermer: () -> Unit, apres: () -> Unit) {
     val app = application
     Confirmation(
-        "Supprimer la conversation", "Les messages et les photos échangés avec ${prenom(c.nom)} seront effacés de ce téléphone.", "Supprimer", "Garder", fermer,
+        "Supprimer la conversation", "Tous les messages échangés avec ${prenom(c.nom)} seront effacés de ce téléphone, photos et voix comprises.", "Supprimer", "Garder", fermer,
     ) {
         app.agir { moteur.supprimerConversation(c.numero) }
         apres()
@@ -210,7 +242,7 @@ private fun BandeauContact(c: Contact) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("SewaChat n’a pas encore reçu de réponse du téléphone ${avec("de", qui)}. Vous pouvez écrire sans attendre.", style = Style.moyen)
                 Text("Vos textes partent en SMS ordinaires, sans chiffrement.", style = Style.moyen)
-                Text("Vos photos partent aussi, mais $qui ne les verra que si SewaChat est sur son téléphone.", style = Style.moyen)
+                Text("Vos photos et vos messages vocaux partent aussi, mais $qui ne les recevra que si SewaChat est sur son téléphone.", style = Style.moyen)
                 Text("Vous ne saurez pas si un message est reçu, et vous ne pourrez pas l’effacer à distance.", style = Style.moyen)
                 Text("Tout s’active seul dès que son téléphone répond.", style = Style.moyen)
             }
@@ -273,18 +305,29 @@ private fun EnteteModification(detail: String, fermer: () -> Unit) = Row(Modifie
 private fun BoutonBandeau(texte: String, action: () -> Unit) = BoutonPrincipal(texte, Modifier.padding(start = 16.dp, bottom = 12.dp), action = action)
 
 @Composable
-private fun Saisie(texte: String, changer: (String) -> Unit, nb: Int, modification: Boolean, photo: () -> Unit, entete: @Composable () -> Unit, envoyer: () -> Unit) {
+private fun Saisie(
+    texte: String, changer: (String) -> Unit, nb: Int, modification: Boolean, c: Contact, dictee: Dictee.Etat?, commencer: () -> Boolean, envoyerVoix: () -> Unit,
+    photo: () -> Unit, entete: @Composable () -> Unit, envoyer: () -> Unit,
+) {
     Column(Modifier.background(couleurs.surface)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(couleurs.bordure))
         entete()
         Row(Modifier.navigationBarsPadding().imePadding().padding(start = 4.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.Top) {
-            if (modification) Spacer(Modifier.width(8.dp)) else BoutonIcone(R.drawable.ic_image, "Joindre une photo", action = photo)
-            Champ(texte, "Message", Modifier.weight(1f).padding(horizontal = 4.dp), lignes = 5, clavier = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)) {
-                if (it.toByteArray().size <= 2000) changer(it)
+            if (dictee != null) LigneDictee(c, dictee)
+            else {
+                if (modification) Spacer(Modifier.width(8.dp)) else BoutonIcone(R.drawable.ic_image, "Joindre une photo", action = photo)
+                Champ(texte, "Message", Modifier.weight(1f).padding(horizontal = 4.dp), lignes = 5, clavier = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)) {
+                    if (it.toByteArray().size <= 2000) changer(it)
+                }
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                BoutonIcone(R.drawable.ic_send_horizontal, if (modification) "Envoyer la modification" else "Envoyer", actif = nb > 0, plein = nb > 0, action = envoyer)
-                if (nb > 0) Text(sms(nb), style = Style.petit, color = couleurs.secondaire)
+                // Le même bouton du début à la fin : le doigt peut y rester pendant tout l'enregistrement.
+                val micro = texte.isBlank() && !modification
+                BoutonAction(
+                    micro, dictee, if (modification) "Envoyer la modification" else "Envoyer",
+                    if (dictee != null) dictee.etape != Dictee.Etape.PREPARATION else micro || nb > 0, commencer, envoyerVoix, envoyer,
+                )
+                if (nb > 0 && dictee == null) Text(sms(nb), style = Style.petit, color = couleurs.secondaire)
             }
         }
     }
@@ -337,6 +380,7 @@ private fun BulleMessage(n: Navigation, c: Contact, m: Message, envoi: Transfert
             return@Bulle
         }
         if (m.genre == Genre.TEXTE) Text(m.texte, style = Style.normal, color = couleurs.texte)
+        else if (m.genre == Genre.VOIX) LectureVocale(m, couleurs.texte, couleurs.bordureChamp, couleurs.action, couleurs.surAction)
         else {
             Vignette(m, { menu = true }) { n.aller(Ecran.PleinEcran(m.id)) }
             if (m.recu) VersionNette(c, m, arrivee)
@@ -357,7 +401,7 @@ private fun BulleMessage(n: Navigation, c: Contact, m: Message, envoi: Transfert
         Row(marge.align(Alignment.End).padding(top = 4.dp, bottom = if (m.genre == Genre.IMAGE) 4.dp else 0.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Text(heure(m.date), style = Style.petit, color = couleurs.secondaire)
             // Une fois les téléphones reliés, ce qui n'est pas chiffré doit se voir.
-            if (m.clair && c.peutEcrire) Text(if (m.genre == Genre.TEXTE) "SMS ordinaire" else "Non chiffrée", style = Style.petit, color = couleurs.secondaire)
+            if (m.clair && c.peutEcrire) Text(when (m.genre) { Genre.TEXTE -> "SMS ordinaire"; Genre.IMAGE -> "Non chiffrée"; Genre.VOIX -> "Non chiffré" }, style = Style.petit, color = couleurs.secondaire)
             if (m.changement == Changement.MODIFIE) Text("Modifié", style = Style.petit, color = couleurs.secondaire)
             if (m.changement == Changement.MODIF_EN_COURS) Text("Modification", style = Style.petit, color = couleurs.secondaire)
             if (!m.recu) EtatEnvoi(m, envoi)

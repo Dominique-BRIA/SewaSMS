@@ -46,20 +46,22 @@ jobs:
         with:
           gradle-version: 8.10.2
 
-      - name: Codec AV1 déjà compilé
+      - name: Codecs déjà compilés
         uses: actions/cache@v4
         with:
           path: |
             codec/.cxx
             codec/build/intermediates/cxx
             codec/src/main/cpp/aom
-          key: codec-${{ hashFiles('codec/build.gradle.kts', 'codec/src/main/cpp/CMakeLists.txt', 'codec/src/main/cpp/sewacodec.cpp', 'scripts/telecharger-aom.sh') }}
+            codec/src/main/cpp/voix/opus
+          key: codec-${{ hashFiles('codec/build.gradle.kts', 'codec/src/main/cpp/CMakeLists.txt', 'codec/src/main/cpp/*.cpp', 'codec/src/main/cpp/voix/*', 'scripts/telecharger-*.sh') }}
 
-      - name: Codec AV1
+      - name: Codecs de la photo et de la voix
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq nasm
           bash scripts/telecharger-aom.sh
+          bash scripts/telecharger-opus.sh
 
       - name: Clé de signature
         if: github.event_name != 'pull_request'

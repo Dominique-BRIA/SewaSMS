@@ -110,6 +110,8 @@ int main(int c, char **v) {
     if (sewavoix_encoder(r, 16000, 6, 128, 19, octets, sizeof octets) != 0) return 1;
     if (sewavoix_encoder(r, 100, 6, 128, 19, octets, sizeof octets) != 0) return 1;
     for (int i = 0; i < SEWAVOIX_BLOCS_MAX * SEWAVOIX_BLOC; i++) r[i] = (i / 60) % 2 ? 32767 : -32768;
+    const int serre = sewavoix_encoder(r, SEWAVOIX_BLOCS_MAX * SEWAVOIX_BLOC, 0, 128, 19, octets, 4000);
+    if (serre <= 0 || serre > 4000) return 1;
     if (sewavoix_encoder(r, SEWAVOIX_BLOCS_MAX * SEWAVOIX_BLOC, 0, 128, 19, octets, sizeof octets) <= 0) return 1;
     free(r);
     puts("Octets abîmés : aucune erreur");

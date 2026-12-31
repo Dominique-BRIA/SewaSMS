@@ -144,7 +144,8 @@ int sewavoix_encoder(const int16_t *pcm, int n, int q, int capacite, int surcout
     // Chaque description couvre 40 ms : une sur deux suffit.
     if (p & 1) memcpy(latents + p / 2 * DRED_LATENT_DIM, latent, sizeof(latent));
   }
-  taille = ecrire(latents, etat, blocs, q, sortie, max);
+  // Trop long pour cette qualité : on allège jusqu'à ce que la voix tienne dans max.
+  while ((taille = ecrire(latents, etat, blocs, q, sortie, max)) < 0 && q < 15) q++;
   if (taille > 0 && capacite > 0) {
     const int place = IMIN(max, (taille + surcout + capacite - 1) / capacite * capacite - surcout);
     while (q > 0 && ecrire(latents, etat, blocs, q - 1, sortie, place) > 0) q--;

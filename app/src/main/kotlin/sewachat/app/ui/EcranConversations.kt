@@ -116,6 +116,7 @@ private fun Resume(l: Ligne) {
         m.etat == EtatMessage.ENVOYE || m.etat == EtatMessage.NON_CONFIRME || m.etat == EtatMessage.EN_COURS -> Icone(R.drawable.ic_check, 16.dp, couleur, "Envoyé")
         m.etat == EtatMessage.ATTENTE -> Icone(R.drawable.ic_clock, 16.dp, couleur, "En cours d’envoi")
         m.genre == Genre.IMAGE -> Icone(R.drawable.ic_image, 16.dp, couleur)
+        m.genre == Genre.VOIX -> Icone(R.drawable.ic_mic, 16.dp, couleur)
     }
     val texte = when {
         l.contact.cleChangee -> "A changé de téléphone"
@@ -125,6 +126,7 @@ private fun Resume(l: Ligne) {
         m.changement.supprime -> "Message supprimé"
         m.etat == EtatMessage.NON_ENVOYE -> "Message non envoyé"
         m.genre == Genre.TEXTE -> m.texte.replace('\n', ' ')
+        m.genre == Genre.VOIX -> "Message vocal, ${minutes(m.duree)}"
         m.recu && m.mode == Mode.APERCU -> "Photo reçue en aperçu"
         m.recu -> "Photo reçue"
         else -> "Photo"

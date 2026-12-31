@@ -8,6 +8,8 @@ internal object Natif {
     init { System.loadLibrary("sewacodec") }
     external fun encoder(pixels: IntArray, l: Int, h: Int, budget: Int, cotes: IntArray): ByteArray?
     external fun decoder(octets: ByteArray): IntArray?
+    external fun encoderVoix(son: ShortArray, n: Int, qualite: Int, capacite: Int, surcout: Int, max: Int): ByteArray?
+    external fun decoderVoix(octets: ByteArray): ShortArray?
 }
 
 object Codec {

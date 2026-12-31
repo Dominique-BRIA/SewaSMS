@@ -37,6 +37,7 @@ class Notifications(private val c: Context) {
         when {
             m.genre == Genre.IMAGE && m.nette == EtatNette.OBTENUE -> "Version nette reçue"
             m.genre == Genre.IMAGE -> "Photo reçue"
+            m.genre == Genre.VOIX -> "Message vocal reçu"
             c.app.reglages.choix.value.texteNotifie -> m.texte
             else -> "Nouveau message"
         },

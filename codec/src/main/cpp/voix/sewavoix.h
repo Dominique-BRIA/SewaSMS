@@ -11,6 +11,7 @@
 
 // Rend le nombre d'octets, 0 si aucun son n'est audible, -1 en cas d'erreur.
 // q : 0 (la meilleure qualité) à 15 (la plus légère). Avec capacite > 0, la qualité monte tant que le nombre de SMS ne change pas.
+// Elle baisse si la voix ne tient pas dans max octets.
 int sewavoix_encoder(const int16_t *pcm, int n, int q, int capacite, int surcout, uint8_t *sortie, int max);
 
 // Nombre d'échantillons, ou -1 si les octets ne sont pas une voix.

@@ -10,7 +10,7 @@ import java.io.File
 import java.util.UUID
 
 /** La base du téléphone. [nom] null : base en mémoire, pour les essais. */
-class BaseSqlite(contexte: Context, nom: String? = "sewachat.db") : SQLiteOpenHelper(contexte, nom, null, 3), Stockage {
+class BaseSqlite(contexte: Context, nom: String? = "sewachat.db") : SQLiteOpenHelper(contexte, nom, null, 4), Stockage {
     private val dossier = File(contexte.filesDir, if (nom == null) "images-essai" else "images").apply { mkdirs() }
     private val db by lazy { writableDatabase }
 
@@ -23,7 +23,8 @@ class BaseSqlite(contexte: Context, nom: String? = "sewachat.db") : SQLiteOpenHe
             """CREATE TABLE message(id INTEGER PRIMARY KEY AUTOINCREMENT, numero TEXT NOT NULL, recu INTEGER NOT NULL, genre TEXT NOT NULL,
                texte TEXT NOT NULL, image TEXT, mode TEXT, mode_max TEXT, etat TEXT NOT NULL, nette TEXT NOT NULL, nb_demandes INTEGER NOT NULL,
                date_demande INTEGER NOT NULL, compteur INTEGER NOT NULL, date INTEGER NOT NULL, lu INTEGER NOT NULL,
-               clair INTEGER NOT NULL DEFAULT 0, changement TEXT NOT NULL DEFAULT 'AUCUN')""",
+               clair INTEGER NOT NULL DEFAULT 0, changement TEXT NOT NULL DEFAULT 'AUCUN',
+               duree INTEGER NOT NULL DEFAULT 0)""",
             "CREATE INDEX message_numero ON message(numero, id)",
             """CREATE TABLE transfert(id INTEGER PRIMARY KEY AUTOINCREMENT, numero TEXT NOT NULL, id_message INTEGER, sortant INTEGER NOT NULL,
                type TEXT NOT NULL, reponse INTEGER NOT NULL, compteur INTEGER NOT NULL, k INTEGER NOT NULL, taille INTEGER NOT NULL,
@@ -55,6 +56,7 @@ class BaseSqlite(contexte: Context, nom: String? = "sewachat.db") : SQLiteOpenHe
                    AND id NOT IN (SELECT id_message FROM transfert WHERE id_message IS NOT NULL)""",
             )
         }
+        if (de < 4) db.execSQL("ALTER TABLE message ADD COLUMN duree INTEGER NOT NULL DEFAULT 0")
     }
 
     override fun <T> transaction(bloc: () -> T): T {
@@ -131,14 +133,14 @@ class BaseSqlite(contexte: Context, nom: String? = "sewachat.db") : SQLiteOpenHe
         Message(
             long("id"), texte("numero"), oui("recu"), enumeration("genre"), texte("texte"), texteOuNul("image"), enumerationOuNul<Mode>("mode"),
             enumerationOuNul<Mode>("mode_max"), enumeration("etat"), enumeration("nette"), entier("nb_demandes"), long("date_demande"),
-            long("compteur"), long("date"), oui("lu"), oui("clair"), enumeration("changement"),
+            long("compteur"), long("date"), oui("lu"), oui("clair"), enumeration("changement"), entier("duree"),
         )
     }
 
     private fun valeurs(m: Message) = valeurs(
         "numero" to m.numero, "recu" to m.recu, "genre" to m.genre, "texte" to m.texte, "image" to m.image, "mode" to m.mode, "mode_max" to m.modeMax,
         "etat" to m.etat, "nette" to m.nette, "nb_demandes" to m.nbDemandes, "date_demande" to m.dateDemande, "compteur" to m.compteur,
-        "date" to m.date, "lu" to m.lu, "clair" to m.clair, "changement" to m.changement,
+        "date" to m.date, "lu" to m.lu, "clair" to m.clair, "changement" to m.changement, "duree" to m.duree,
     )
 
     override fun message(id: Long) = lire("SELECT * FROM message WHERE id=?", id, f = versMessage).firstOrNull()

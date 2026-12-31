@@ -17,7 +17,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.performTextInput
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
@@ -31,6 +33,7 @@ import org.junit.Test
 import org.junit.rules.RuleChain
 import sewachat.app.ui.Ecran
 import sewachat.codec.Codec
+import sewachat.codec.CodecVoix
 import sewachat.protocole.*
 import java.io.File
 
@@ -39,7 +42,7 @@ class EcransTest {
     private val ecran = createAndroidComposeRule<MainActivity>()
 
     @get:Rule val regles: RuleChain = RuleChain.outerRule(
-        GrantPermissionRule.grant(Manifest.permission.SEND_SMS, Manifest.permission.RECEIVE_SMS, Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.READ_CONTACTS),
+        GrantPermissionRule.grant(Manifest.permission.SEND_SMS, Manifest.permission.RECEIVE_SMS, Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.READ_CONTACTS, Manifest.permission.RECORD_AUDIO),
     ).around(ecran)
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -74,10 +77,15 @@ class EcransTest {
         texte(estelle, false, "Tu es bien arrivée à Kribi ?", 1500)
         texte(estelle, true, "Oui, ce matin. Il n’y a pas d’Internet ici, mais je t’envoie une photo.", 42)
         b.ajouter(Message(numero = estelle, recu = true, genre = Genre.IMAGE, image = apercu, mode = Mode.APERCU, modeMax = Mode.NORMALE, etat = EtatMessage.ARRIVE, date = t - 40 * 60_000L))
+        fun voix(n: String, recu: Boolean, secondes: Int, age: Int, lu: Boolean = true) = CodecVoix.encoder(voixDEssai(secondes), 4, 128, 19, 8173)!!.let { o ->
+            b.ajouter(Message(numero = n, recu = recu, genre = Genre.VOIX, image = b.ecrireImage(o), duree = Voix.duree(o)!!, etat = if (recu) EtatMessage.ARRIVE else EtatMessage.RECU, date = t - age * 60_000L, lu = lu))
+        }
+        voix(estelle, true, 7, 39)
         texte(estelle, false, "Superbe. Garde-la bien.", 38)
         texte(junior, true, "On se retrouve à 15 h devant la gare", 12, lu = false)
         texte(junior, true, "Prends le chargeur", 11, lu = false)
         texte(maman, false, "Je passe dimanche", 1600, EtatMessage.NON_CONFIRME)
+        voix(maman, true, 24, 1500, lu = false)
         texte(paul, false, "Bonjour Paul, c’est mon nouveau numéro", 1, EtatMessage.ENVOYE)
         texte(aline, false, "Tu as le bus de 17 h ?", 1700, EtatMessage.NON_ENVOYE)
         app.reglages.performances = null
@@ -85,6 +93,8 @@ class EcransTest {
     }
 
     @After fun nettoyer() {
+        Enregistreur.simulation = null
+        app.dictee.abandonner()
         vider()
         app.reglages.changer { it.copy(theme = Theme.TELEPHONE) }
         ecran.runOnUiThread { app.navigation.accueil() }
@@ -230,6 +240,94 @@ class EcransTest {
         assertEquals(EtatContact.ATTENTE, app.base.contact(nouveau)!!.etat)
     }
 
+    private fun attendreBouton(nom: String) = ecran.waitUntil(15_000) { ecran.onAllNodesWithContentDescription(nom).fetchSemanticsNodes().isNotEmpty() }
+
+    @Test fun enregistrerEcouterPuisEnvoyerUneVoix() {
+        Enregistreur.simulation = voixDEssai(6)
+        aller(Ecran.Conversation(junior))
+        attendre("Prends le chargeur")
+        // Le micro laisse la place à l'envoi dès que l'on écrit.
+        ecran.onNode(hasSetTextAction()).performTextInput("Oui")
+        attendreBouton("Envoyer")
+        ecran.onNode(hasSetTextAction()).performTextReplacement("")
+        attendreBouton("Enregistrer un message vocal")
+        ecran.onNodeWithContentDescription("Enregistrer un message vocal").performTouchInput { click() }
+        attendre("0:03")
+        photographier("32-enregistrement")
+        ecran.onNodeWithContentDescription("Arrêter et écouter").performClick()
+        attendreBouton("Écouter")
+        photographier("33-vocal-pret")
+        assertEquals("rien ne part avant l'envoi", 2, app.base.messages(junior).size)
+        ecran.onNodeWithContentDescription("Envoyer le message vocal").performClick()
+        ecran.waitUntil(20_000) { app.base.messages(junior).last().genre == Genre.VOIX }
+        val m = app.base.messages(junior).last()
+        assertTrue("durée ${m.duree}", m.duree in 2000..7000)
+        attendre("SMS sur")
+        photographier("34-vocal-en-cours")
+        app.moteur.annuler(m.id)
+    }
+
+    @Test fun garderLeMicroEnfonce() {
+        Enregistreur.simulation = voixDEssai(6)
+        aller(Ecran.Conversation(junior))
+        attendreBouton("Enregistrer un message vocal")
+        val bouton = ecran.onNodeWithContentDescription("Enregistrer un message vocal")
+        // Glisser à gauche annule.
+        bouton.performTouchInput { down(center) }
+        attendre("0:01")
+        photographier("35-micro-tenu")
+        ecran.onNodeWithContentDescription("Envoyer le message vocal").performTouchInput {
+            moveBy(androidx.compose.ui.geometry.Offset(-width * 4f, 0f))
+            up()
+        }
+        attendreBouton("Enregistrer un message vocal")
+        assertEquals(2, app.base.messages(junior).size)
+        // Lever le doigt envoie.
+        bouton.performTouchInput { down(center) }
+        attendre("0:02")
+        ecran.onNodeWithContentDescription("Envoyer le message vocal").performTouchInput { up() }
+        ecran.waitUntil(20_000) { app.base.messages(junior).last().genre == Genre.VOIX }
+        app.moteur.annuler(app.base.messages(junior).last().id)
+    }
+
+    @Test fun ecouterUneVoix() {
+        aller(Ecran.Conversation(maman))
+        attendreBouton("Écouter")
+        ecran.onNodeWithContentDescription("Écouter").performClick()
+        attendreBouton("Mettre en pause")
+        ecran.waitUntil(20_000) { (app.lecteur.etat.value?.position ?: 0f) > 0.05f }
+        photographier("36-ecoute")
+        ecran.onNodeWithContentDescription("Mettre en pause").performClick()
+        val arret = app.lecteur.etat.value!!
+        assertTrue(!arret.enLecture && arret.position > 0.05f)
+    }
+
+    @Test fun voixVersUnTelephoneSansReponse() {
+        Enregistreur.simulation = voixDEssai(6)
+        aller(Ecran.Conversation(paul))
+        attendreBouton("Enregistrer un message vocal")
+        ecran.onNodeWithContentDescription("Enregistrer un message vocal").performTouchInput { click() }
+        attendre("0:02")
+        ecran.onNodeWithContentDescription("Envoyer le message vocal").performClick()
+        attendre("Envoyer quand même")
+        photographier("37-avertissement-voix")
+        ecran.onNode(hasText("Envoyer quand même", substring = true)).performClick()
+        ecran.waitUntil(20_000) { app.base.messages(paul).last().let { it.genre == Genre.VOIX && it.clair } }
+        app.moteur.annuler(app.base.messages(paul).last().id)
+    }
+
+    @Test fun silenceSignale() {
+        Enregistreur.simulation = ShortArray(16_000)
+        aller(Ecran.Conversation(junior))
+        attendreBouton("Enregistrer un message vocal")
+        ecran.onNodeWithContentDescription("Enregistrer un message vocal").performTouchInput { click() }
+        attendre("0:01")
+        ecran.onNodeWithContentDescription("Envoyer le message vocal").performClick()
+        attendre("Aucune voix entendue")
+        photographier("38-silence")
+        assertEquals(2, app.base.messages(junior).size)
+    }
+
     private fun options(texte: String) {
         ecran.onNodeWithText(texte).performTouchInput { longClick() }
         attendre("Supprimer")
@@ -297,7 +395,7 @@ class EcransTest {
         aller(Ecran.Conversations)
         attendre("Junior Mbarga")
         ecran.onNodeWithText("Junior Mbarga").performTouchInput { longClick() }
-        attendre("Les messages et les photos échangés avec Junior")
+        attendre("Tous les messages échangés avec Junior")
         ecran.onNodeWithText("Supprimer").performClick()
         ecran.waitUntil(10_000) { app.base.messages(junior).isEmpty() }
     }

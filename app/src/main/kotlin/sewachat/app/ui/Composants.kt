@@ -280,6 +280,9 @@ fun duree(ms: Long): String {
     }
 }
 
+/** « 0:07 » pour [ms] millisecondes. */
+fun minutes(ms: Int) = "${ms / 60_000}:${"%02d".format(ms / 1000 % 60)}"
+
 /** Durée approximative d'un envoi de [n] SMS, arrondie. */
 fun dureeEnvoi(n: Int): String {
     val s = n * 2.1

@@ -43,6 +43,7 @@ class MigrationTest {
             assertEquals("un message retenu peut être renvoyé", EtatMessage.NON_ENVOYE, retenu.etat)
             assertFalse(retenu.clair)
             assertEquals(Changement.AUCUN, retenu.changement)
+            assertEquals(0, retenu.duree)
             assertEquals(EtatMessage.ATTENTE, b.messages("+237650000002").single().etat)
         }
     }

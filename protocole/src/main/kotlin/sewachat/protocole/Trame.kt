@@ -12,7 +12,14 @@ enum class TypeTrame(val code: Int, val tailleFixe: Int?) {
     BILAN(9, Bilan.TAILLE + TAILLE_CODE),
 
     /** Une photo non chiffrée, pour un téléphone dont on n'a pas encore la clé. */
-    IMG_CLAIR(10, null);
+    IMG_CLAIR(10, null),
+
+    /** Un message vocal. La version 1.2 ne connaît pas ces deux types et les ignore. */
+    VOIX(11, null),
+    VOIX_CLAIR(12, null);
+
+    val clair get() = this == IMG_CLAIR || this == VOIX_CLAIR
+    val vocal get() = this == VOIX || this == VOIX_CLAIR
 
     companion object {
         fun de(code: Int) = entries.firstOrNull { it.code == code }

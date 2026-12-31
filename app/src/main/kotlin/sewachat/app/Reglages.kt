@@ -16,7 +16,10 @@ import javax.crypto.spec.GCMParameterSpec
 
 enum class Theme(val libelle: String) { TELEPHONE("Comme le téléphone"), CLAIR("Clair"), SOMBRE("Sombre") }
 
-data class Choix(val qualite: Mode, val nette: Boolean, val theme: Theme, val texteNotifie: Boolean)
+/** [q] : le réglage du codec ; [octetsParSeconde] : la taille moyenne mesurée, pour estimer le coût pendant l'enregistrement. */
+enum class QualiteVoix(val libelle: String, val q: Int, val octetsParSeconde: Int) { NORMALE("Normale", 4, 180), ECONOMIQUE("Économique", 9, 100) }
+
+data class Choix(val qualite: Mode, val nette: Boolean, val theme: Theme, val texteNotifie: Boolean, val voix: QualiteVoix)
 
 class Reglages(contexte: Context) {
     private val p: SharedPreferences = contexte.getSharedPreferences("reglages", Context.MODE_PRIVATE)
@@ -27,6 +30,7 @@ class Reglages(contexte: Context) {
             p.getBoolean("nette", true),
             Theme.entries.firstOrNull { it.name == p.getString("theme", null) } ?: Theme.TELEPHONE,
             p.getBoolean("texte_notifie", false),
+            QualiteVoix.entries.firstOrNull { it.name == p.getString("voix", null) } ?: QualiteVoix.NORMALE,
         ),
     )
 
@@ -34,7 +38,7 @@ class Reglages(contexte: Context) {
         val c = f(choix.value)
         choix.value = c
         p.edit().putString("qualite", c.qualite.name).putBoolean("nette", c.nette).putString("theme", c.theme.name)
-            .putBoolean("texte_notifie", c.texteNotifie).apply()
+            .putBoolean("texte_notifie", c.texteNotifie).putString("voix", c.voix.name).apply()
     }
 
     var maMoitie: String?

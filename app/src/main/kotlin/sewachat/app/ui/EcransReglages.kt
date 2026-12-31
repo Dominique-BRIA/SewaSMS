@@ -35,6 +35,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import sewachat.app.BuildConfig
+import sewachat.app.QualiteVoix
 import sewachat.app.R
 import sewachat.app.Theme
 import sewachat.app.Vitesse
@@ -90,6 +91,13 @@ fun EcranParametres(n: Navigation) {
                 Separation()
                 Interrupteur("Autoriser la version nette", "Vous pouvez changer à chaque envoi", choix.nette, Modifier.padding(horizontal = 16.dp)) { v -> app.reglages.changer { it.copy(nette = v) } }
             }
+            Titre("Messages vocaux")
+            Carte(Modifier.selectableGroup()) {
+                QualiteVoix.entries.forEachIndexed { i, q ->
+                    if (i > 0) Separation()
+                    LigneChoix("${q.libelle}, environ ${sms(smsPour(q, 10))} pour 10 s", q == choix.voix) { app.reglages.changer { it.copy(voix = q) } }
+                }
+            }
             Titre("Thème")
             Carte(Modifier.selectableGroup()) {
                 Theme.entries.forEachIndexed { i, t ->
@@ -113,6 +121,11 @@ fun EcranParametres(n: Navigation) {
             Text("SewaChat ${BuildConfig.VERSION_NAME}\nDominique BRIA", Modifier.fillMaxWidth().padding(top = 24.dp), style = Style.petit, color = couleurs.secondaire, textAlign = TextAlign.Center)
         }
     }
+}
+
+private fun smsPour(q: QualiteVoix, secondes: Int): Int {
+    val k = (secondes * q.octetsParSeconde + Moteur.SURCOUT + Transport.BINAIRE.capacite - 1) / Transport.BINAIRE.capacite
+    return k + Parite.optimale(k, 0.03)
 }
 
 // ---------------------------------------------------------------------- Performances

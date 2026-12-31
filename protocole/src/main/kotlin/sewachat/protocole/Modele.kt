@@ -42,7 +42,7 @@ data class Contact(
     val cleChangee get() = cleEnAttente != null && clePublique != null && !cleEnAttente.contentEquals(clePublique)
 }
 
-enum class Genre { TEXTE, IMAGE }
+enum class Genre { TEXTE, IMAGE, VOIX }
 
 /** ENVOYE : SMS ordinaire confié au réseau. NON_CONFIRME : tout est parti, l'autre téléphone n'a pas accusé réception. */
 enum class EtatMessage { ATTENTE, EN_COURS, RECU, NON_CONFIRME, NON_ENVOYE, ANNULE, ARRIVE, ENVOYE }
@@ -63,7 +63,7 @@ data class Message(
     val recu: Boolean,
     val genre: Genre,
     val texte: String = "",
-    /** Nom du fichier de l'image compressée. */
+    /** Nom du fichier de l'image ou de la voix compressée. */
     val image: String? = null,
     val mode: Mode? = null,
     val modeMax: Mode? = null,
@@ -77,6 +77,8 @@ data class Message(
     /** Échangé sans chiffrement. */
     val clair: Boolean = false,
     val changement: Changement = Changement.AUCUN,
+    /** Durée d'un message vocal, en ms. */
+    val duree: Int = 0,
 ) {
     /** Un SMS ordinaire : une fois reçu, il ne peut plus être modifié ni effacé à distance. */
     val ordinaire get() = clair && genre == Genre.TEXTE
@@ -112,7 +114,7 @@ data class Transfert(
 ) {
     /** Un SMS ordinaire : [bloc] contient son texte. */
     val ordinaire get() = k == 0
-    val clair get() = ordinaire || type == TypeTrame.IMG_CLAIR
+    val clair get() = ordinaire || type.clair
     val actif get() = etat == EtatTransfert.A_PREPARER || etat == EtatTransfert.ENVOI ||
         etat == EtatTransfert.ATTENTE || etat == EtatTransfert.RECEPTION
 }
@@ -227,7 +229,7 @@ interface Stockage {
     fun modifier(m: Message)
     fun supprimerMessages(numero: String)
     fun supprimerMessage(id: Long)
-    /** Efface les fichiers de la photo, sans toucher au message. */
+    /** Efface les fichiers de la photo ou de la voix, sans toucher au message. */
     fun effacerImage(m: Message)
 
     fun transfert(id: Long): Transfert?
@@ -254,7 +256,7 @@ interface Stockage {
     fun ajouterReleve(idMesure: Long, r: Releve): Boolean
     fun releves(idMesure: Long): List<Releve>
 
-    /** Enregistre l'image compressée et rend son nom. */
+    /** Enregistre l'image ou la voix compressée et rend son nom. */
     fun ecrireImage(octets: ByteArray): String
     fun lireImage(nom: String): ByteArray?
 }

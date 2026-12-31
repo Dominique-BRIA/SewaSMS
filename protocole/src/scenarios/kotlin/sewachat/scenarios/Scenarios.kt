@@ -448,6 +448,76 @@ abstract class Scenarios {
         assertEquals(EtatMessage.NON_CONFIRME, n.a.s.message(id)!!.etat)
     }
 
+    /** Une voix de [secondes] s, telle que le protocole la voit. */
+    private fun voix(secondes: Int, taille: Int) = Random(8).nextBytes(taille).also {
+        val blocs = secondes * 1000 / Voix.BLOC_MS
+        it[0] = 0x16
+        it[1] = (blocs shr 8).toByte()
+        it[2] = blocs.toByte()
+    }
+
+    @Test fun messageVocal() {
+        for (t in Transport.entries) {
+            val n = banc()
+            n.lier()
+            n.a.moteur.choisirTransport(n.b.numero, t)
+            val octets = voix(12, 1500)
+            val prevu = n.a.moteur.nbSmsVoix(n.contactB, octets.size)
+            val avant = n.a.envoyes
+            val id = n.a.moteur.envoyerVoix(n.b.numero, octets)!!
+            n.attendre(120)
+            assertTrue(n.a.envoyes - avant <= prevu)
+            assertEquals(EtatMessage.RECU, n.a.s.message(id)!!.etat)
+            val m = n.recusParB().single()
+            assertEquals(Genre.VOIX, m.genre)
+            assertEquals(12_000, m.duree)
+            assertTrue(!m.clair)
+            assertArrayEquals(octets, n.b.s.lireImage(m.image!!))
+            n.a.moteur.supprimerPourTous(id)
+            n.attendre(20)
+            assertEquals(Changement.SUPPRIME, n.recusParB().single().changement)
+            assertNull("le son est effacé de l'autre téléphone", n.b.s.lireImage(m.image!!))
+        }
+    }
+
+    @Test fun messageVocalMalgreLesPertes() {
+        val n = banc(perte = 0.1, graine = 5)
+        n.lier()
+        val octets = voix(30, 4200)
+        n.a.moteur.envoyerVoix(n.b.numero, octets)
+        n.attendre(600)
+        assertArrayEquals(octets, n.b.s.lireImage(n.recusParB().single().image!!))
+    }
+
+    @Test fun messageVocalSansCle() {
+        val n = banc()
+        n.b.issue = Issue.REFUSE
+        n.a.moteur.ouvrir(n.b.numero, "B")
+        val octets = voix(5, 600)
+        val prevu = n.a.moteur.nbSmsVoix(n.contactB, octets.size)
+        val id = n.a.moteur.envoyerVoix(n.b.numero, octets)!!
+        n.attendre(120)
+        assertEquals(prevu, n.a.envoyes)
+        assertEquals(EtatMessage.NON_CONFIRME, n.a.s.message(id)!!.etat)
+        val m = n.recusParB().single()
+        assertTrue(m.clair && m.genre == Genre.VOIX)
+        assertArrayEquals(octets, n.b.s.lireImage(m.image!!))
+    }
+
+    @Test fun messageVocalRefuse() {
+        val n = banc()
+        n.lier()
+        assertNull("ce ne sont pas des octets de voix", n.a.moteur.envoyerVoix(n.b.numero, ByteArray(500) { 5 }))
+        assertNull("trop long pour un message", n.a.moteur.envoyerVoix(n.b.numero, voix(60, 9000)))
+        // Un tiers glisse un message d'un autre genre dans une trame vocale.
+        val clair = ByteArray(Transport.BINAIRE.capacite - TAILLE_CODE)
+        clair[0] = 3
+        clair[2] = 100
+        val bloc = Lien.ouvert.sceller(TypeTrame.VOIX_CLAIR, 40, 1, clair)
+        n.b.moteur.recevoir(n.a.numero, Transport.BINAIRE, Trame(TypeTrame.VOIX_CLAIR, 40, 0, 1, bloc).octets())
+        assertTrue(n.recusParB().isEmpty())
+    }
+
     @Test fun rejeuIgnoreApresSuppression() {
         val n = banc()
         n.lier()

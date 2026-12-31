@@ -149,7 +149,7 @@ class Moteur(
         expedier(c, id, TypeTrame.TXT, FORMAT_SUPPRESSION, reference(m), 1, reponse = true)
     }
 
-    private fun vide(m: Message) = m.copy(genre = Genre.TEXTE, texte = "", image = null, mode = null, modeMax = null, nette = EtatNette.AUCUNE, clair = false)
+    private fun vide(m: Message) = m.copy(genre = Genre.TEXTE, texte = "", image = null, mode = null, modeMax = null, nette = EtatNette.AUCUNE, clair = false, duree = 0)
 
     private fun reference(m: Message) = byteArrayOf((m.compteur shr 8).toByte(), m.compteur.toByte())
 
@@ -266,6 +266,8 @@ class Moteur(
 
     fun nbSmsImage(c: Contact, mode: Mode) = mode.k + Parite.optimale(mode.k, c.tauxPerte) + premierContact(c)
 
+    fun nbSmsVoix(c: Contact, octets: Int) = fragments(c, octets).let { it + Parite.optimale(it, c.tauxPerte) } + premierContact(c)
+
     private fun fragments(c: Contact, taille: Int) =
         (taille + SURCOUT + c.transport.capacite - 1) / c.transport.capacite
 
@@ -289,6 +291,16 @@ class Moteur(
         id
     }
 
+    /** [octets] : la voix compressée. Rend null si elle ne tient pas dans un message. */
+    fun envoyerVoix(numero: String, octets: ByteArray): Long? = agir {
+        val c = s.contact(numero)?.takeIf { it.peutComposer } ?: return@agir null
+        val duree = Voix.duree(octets) ?: return@agir null
+        if (fragments(c, octets.size) > Mode.DETAILLEE.k) return@agir null
+        val id = s.ajouter(Message(numero = numero, recu = false, genre = Genre.VOIX, image = s.ecrireImage(octets), duree = duree, etat = EtatMessage.ATTENTE, date = horloge()))
+        envoyer(c, id)
+        id
+    }
+
     /** Rien n'attend l'autre téléphone, sauf si un contact vérifié a changé de clé : l'utilisateur décide alors. */
     private fun envoyer(c: Contact, idMessage: Long) {
         if (c.cleChangee) return
@@ -308,6 +320,12 @@ class Moteur(
             return
         }
         val octets = m.image?.let { s.lireImage(it) } ?: return
+        if (m.genre == Genre.VOIX) {
+            val k = fragments(c, octets.size)
+            if (k > Mode.DETAILLEE.k) etatMessage(m.id, EtatMessage.NON_ENVOYE)
+            else expedier(c, m.id, if (m.clair) TypeTrame.VOIX_CLAIR else TypeTrame.VOIX, FORMAT_VOIX, octets, k)
+            return
+        }
         val mode = m.mode ?: return
         // Une image préparée pour un autre transport peut ne plus tenir : un fragment de plus suffit alors.
         val k = maxOf(mode.k, (octets.size + SURCOUT + c.transport.capacite - 1) / c.transport.capacite)
@@ -330,7 +348,7 @@ class Moteur(
     private fun expedier(c0: Contact, idMessage: Long, type: TypeTrame, format: Int, contenu: ByteArray, k: Int, reponse: Boolean = false) {
         // Relire le contact : son compteur a pu avancer.
         val c = s.contact(c0.numero) ?: return
-        val l = (if (type == TypeTrame.IMG_CLAIR) Lien.ouvert else lien(c)) ?: return
+        val l = (if (type.clair) Lien.ouvert else lien(c)) ?: return
         val taille = c.transport.capacite
         val clair = ByteArray(taille * k - TAILLE_CODE)
         require(contenu.size + 3 <= clair.size) { "Contenu trop long" }
@@ -440,16 +458,16 @@ class Moteur(
     fun recevoir(numero: String, transport: Transport, octets: ByteArray, nomInconnu: (String) -> String = { it }) = agir {
         val t = Trame.lire(octets) ?: return@agir
         if (t.type == TypeTrame.KEY) return@agir recevoirCle(numero, transport, t, nomInconnu)
-        if (t.type == TypeTrame.IMG_CLAIR) return@agir recevoirClair(numero, transport, t, nomInconnu)
+        if (t.type.clair) return@agir recevoirClair(numero, transport, t, nomInconnu)
         val connu = s.contact(numero)
         val c = connu?.takeIf { it.peutEcrire }
         if (c == null) {
-            if (t.type == TypeTrame.TXT || t.type == TypeTrame.IMG || connu?.etat == EtatContact.ATTENTE) demanderCle(numero, transport, nomInconnu(numero))
+            if (t.type == TypeTrame.TXT || t.type == TypeTrame.IMG || t.type == TypeTrame.VOIX || connu?.etat == EtatContact.ATTENTE) demanderCle(numero, transport, nomInconnu(numero))
             return@agir
         }
         val l = lien(c) ?: return@agir
         when (t.type) {
-            TypeTrame.TXT, TypeTrame.IMG -> recevoirFragment(c, l, transport, t)
+            TypeTrame.TXT, TypeTrame.IMG, TypeTrame.VOIX -> recevoirFragment(c, l, transport, t)
             TypeTrame.TEST -> recevoirTest(c, l, transport, t)
             TypeTrame.BILAN -> recevoirBilan(c, l, t)
             else -> {
@@ -473,7 +491,7 @@ class Moteur(
         val c = s.contact(numero) ?: Contact(numero, nomInconnu(numero), EtatContact.NOUVEAU).also { s.enregistrer(it) }
         if (c.etat == EtatContact.SUSPENDU) return
         recevoirFragment(c, Lien.ouvert, transport, t)
-        // Sa clé s'est perdue : la photo reçue prouve qu'il a SewaChat.
+        // Sa clé s'est perdue : ce qu'il vient d'envoyer prouve qu'il a SewaChat.
         if (!c.peutEcrire && s.transfert(numero, false, completer(t.tid, c.compteurReception))?.etat == EtatTransfert.TERMINE) demanderCle(numero, transport, c.nom)
     }
 
@@ -532,12 +550,14 @@ class Moteur(
         val taille = ((clair[1].toInt() and 0xFF) shl 8) or (clair[2].toInt() and 0xFF)
         if (3 + taille > clair.size) return
         val contenu = clair.copyOfRange(3, 3 + taille)
-        // Sans chiffrement, seule une nouvelle photo est acceptée : personne ne doit pouvoir modifier nos messages.
-        if (t.clair && (format and 0x0F) !in listOf(FORMAT_APERCU, FORMAT_DIRECTE)) return
+        if (t.type.vocal != (format and 0x0F == FORMAT_VOIX)) return
+        // Sans chiffrement, seul un nouveau message est accepté : personne ne doit pouvoir modifier les nôtres.
+        if (t.clair && (format and 0x0F) !in listOf(FORMAT_APERCU, FORMAT_DIRECTE, FORMAT_VOIX)) return
         val base = Message(numero = c.numero, recu = true, genre = Genre.IMAGE, etat = EtatMessage.ARRIVE, compteur = t.compteur, date = horloge(), lu = false, clair = t.clair)
         val mode = Mode.entries.lastOrNull { it.k <= t.k } ?: Mode.APERCU
         val m = when (format and 0x0F) {
             FORMAT_TEXTE -> base.copy(genre = Genre.TEXTE, texte = String(contenu))
+            FORMAT_VOIX -> base.copy(genre = Genre.VOIX, duree = Voix.duree(contenu) ?: return, image = s.ecrireImage(contenu))
             FORMAT_APERCU -> base.copy(image = s.ecrireImage(contenu), mode = Mode.APERCU, modeMax = Mode.entries.getOrNull(format shr 4)?.takeIf { it != Mode.APERCU })
             FORMAT_DIRECTE -> base.copy(image = s.ecrireImage(contenu), mode = mode)
             FORMAT_REPONSE -> {
@@ -831,6 +851,7 @@ class Moteur(
         private const val FORMAT_REPONSE = 4
         private const val FORMAT_MODIFICATION = 5
         private const val FORMAT_SUPPRESSION = 6
+        private const val FORMAT_VOIX = 7
         private const val FIN_ENVOI = 0
         private const val FIN_NETTE = 2
     }

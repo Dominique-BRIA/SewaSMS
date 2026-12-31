@@ -41,6 +41,10 @@ class App : Application(), Destinataire, Evenements {
     lateinit var reglages: Reglages private set
     lateinit var repertoire: Repertoire private set
     lateinit var photos: Photos private set
+    lateinit var vocaux: Vocaux private set
+    lateinit var enregistreur: Enregistreur private set
+    lateinit var lecteur: Lecteur private set
+    lateinit var dictee: Dictee private set
     lateinit var moteur: Moteur private set
     lateinit var pompe: Pompe private set
     lateinit var notifications: Notifications private set
@@ -53,6 +57,10 @@ class App : Application(), Destinataire, Evenements {
         reglages = Reglages(this)
         repertoire = Repertoire(this)
         photos = Photos(this, base)
+        vocaux = Vocaux(base)
+        enregistreur = Enregistreur(this)
+        lecteur = Lecteur(this, portee)
+        dictee = Dictee(this)
         notifications = Notifications(this)
         val cles = reglages.cles()
         maCle = cles.publique
