@@ -3,6 +3,7 @@ package sewachat.app.ui
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Canvas
@@ -19,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,6 +46,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import sewachat.app.Dictee
 import sewachat.app.Enregistreur
@@ -70,8 +73,8 @@ fun Ondes(niveaux: List<Float>, modifier: Modifier, couleur: Color, attenue: Col
 }
 
 @Composable
-fun BoutonRond(@DrawableRes icone: Int, nom: String, fond: Color, couleur: Color, taille: Dp = 40.dp, actif: Boolean = true, action: () -> Unit) = Box(
-    Modifier.size(48.dp).clip(CircleShape).clickable(actif, onClickLabel = nom, role = Role.Button, onClick = action).semantics { contentDescription = nom }, Alignment.Center,
+fun BoutonRond(@DrawableRes icone: Int, nom: String, fond: Color, couleur: Color, taille: Dp = 40.dp, action: () -> Unit) = Box(
+    Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = nom, role = Role.Button, onClick = action).semantics { contentDescription = nom }, Alignment.Center,
 ) { Box(Modifier.size(taille).background(fond, CircleShape), Alignment.Center) { Icone(icone, taille / 2, couleur) } }
 
 /** La lecture d'un message vocal : bouton, barres et durée. */
@@ -79,17 +82,25 @@ fun BoutonRond(@DrawableRes icone: Int, nom: String, fond: Color, couleur: Color
 fun LectureVocale(m: Message, texte: Color, discret: Color, fondBouton: Color, surBouton: Color) {
     val app = application
     val vocal by produceState(m.image?.let { app.vocaux.dejaLu(it) }, m.image) { value = m.image?.let { withContext(Dispatchers.IO) { app.vocaux.lire(it) } } }
-    LigneLecture(m.id, vocal, m.duree, texte, discret, fondBouton, surBouton, Modifier.width(232.dp))
+    val portee = rememberCoroutineScope()
+    val contexte = LocalContext.current
+    LigneLecture(m.id, vocal, m.duree, texte, discret, fondBouton, surBouton, Modifier.width(232.dp)) {
+        // Touché avant que le son soit prêt : la lecture commence dès qu'il l'est.
+        portee.launch {
+            val v = vocal ?: m.image?.let { withContext(Dispatchers.IO) { app.vocaux.lire(it) } }
+            if (v != null) app.lecteur.basculer(m.id, v) else Toast.makeText(contexte, "Ce message vocal ne peut pas être lu.", Toast.LENGTH_LONG).show()
+        }
+    }
 }
 
 @Composable
-private fun LigneLecture(cle: Any, vocal: Vocal?, duree: Int, texte: Color, discret: Color, fondBouton: Color, surBouton: Color, modifier: Modifier) {
+private fun LigneLecture(cle: Any, vocal: Vocal?, duree: Int, texte: Color, discret: Color, fondBouton: Color, surBouton: Color, modifier: Modifier, basculer: () -> Unit) {
     val app = application
     val lecture = app.lecteur.etat.collectAsStateWithLifecycle().value?.takeIf { it.cle == cle }
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         BoutonRond(
-            if (lecture?.enLecture == true) R.drawable.ic_pause else R.drawable.ic_play, if (lecture?.enLecture == true) "Mettre en pause" else "Écouter", fondBouton, surBouton, actif = vocal != null,
-        ) { vocal?.let { app.lecteur.basculer(cle, it) } }
+            if (lecture?.enLecture == true) R.drawable.ic_pause else R.drawable.ic_play, if (lecture?.enLecture == true) "Mettre en pause" else "Écouter", fondBouton, surBouton, action = basculer,
+        )
         Ondes(vocal?.niveaux ?: List(28) { 0f }, Modifier.padding(horizontal = 8.dp).weight(1f).height(28.dp), texte, discret, lecture?.position ?: 0f)
         Text(minutes(if (lecture != null) (lecture.position * duree).toInt() else duree), Modifier.widthIn(min = 32.dp), style = Style.petit, color = texte, textAlign = TextAlign.End)
     }
@@ -131,7 +142,7 @@ fun RowScope.LigneDictee(c: Contact, e: Dictee.Etat) {
     if (e.tenu) Spacer(Modifier.width(12.dp)) else BoutonIcone(R.drawable.ic_trash_2, "Supprimer le message vocal") { app.dictee.abandonner() }
     if (e.etape == Dictee.Etape.PRETE && e.vocal != null && e.octets != null) {
         Column(Modifier.weight(1f)) {
-            LigneLecture("dictee", e.vocal, e.vocal.duree, k.texte, k.bordureChamp, k.action, k.surAction, Modifier.fillMaxWidth())
+            LigneLecture("dictee", e.vocal, e.vocal.duree, k.texte, k.bordureChamp, k.action, k.surAction, Modifier.fillMaxWidth()) { app.lecteur.basculer("dictee", e.vocal) }
             Text(sms(app.moteur.nbSmsVoix(c, e.octets.size)), Modifier.padding(start = 56.dp), style = Style.petit, color = k.secondaire)
         }
         Spacer(Modifier.width(8.dp))
