@@ -1,3 +1,4 @@
+import groovy.json.JsonSlurper
 import java.util.Properties
 
 plugins {
@@ -22,6 +23,18 @@ android {
         versionCode = 6
         versionName = "2.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // Sans ce fichier, l'application se construit et fonctionne, mais ne peut pas être réveillée.
+        val google = file("google-services.json")
+        if (google.exists()) {
+            val o = JsonSlurper().parse(google) as Map<*, *>
+            val projet = o["project_info"] as Map<*, *>
+            val client = (o["client"] as List<*>).map { it as Map<*, *> }.first { ((it["client_info"] as Map<*, *>)["android_client_info"] as Map<*, *>)["package_name"] == applicationId }
+            resValue("string", "project_id", projet["project_id"] as String)
+            resValue("string", "gcm_defaultSenderId", projet["project_number"] as String)
+            resValue("string", "google_app_id", (client["client_info"] as Map<*, *>)["mobilesdk_app_id"] as String)
+            resValue("string", "google_api_key", ((client["api_key"] as List<*>).first() as Map<*, *>)["current_key"] as String)
+        }
     }
 
     signingConfigs {
@@ -81,6 +94,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.exifinterface:exifinterface:1.3.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation("com.google.firebase:firebase-messaging:24.1.0")
     androidTestImplementation(platform("androidx.compose:compose-bom:2024.12.01"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     androidTestImplementation("androidx.test:runner:1.6.2")

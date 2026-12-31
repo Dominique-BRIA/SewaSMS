@@ -94,7 +94,8 @@ class Liaison(
     fun quitter() {
         // Sans attendre : si le serveur est injoignable, il cessera seul de solliciter ce téléphone.
         runCatching { client.envoyer("PUT", "/v1/cartes", JSONArray()) }
-        for (n in listOf(NUMERO, AIDE, DEMANDE, FAMILLE, EMPREINTE, DATE_FAMILLE)) memoire.ecrire(n, null)
+        runCatching { client.envoyer("PUT", "/v1/reveil", JSONObject()) }
+        for (n in listOf(NUMERO, AIDE, DEMANDE, FAMILLE, EMPREINTE, DATE_FAMILLE, JETON_DIT)) memoire.ecrire(n, null)
         dernierContact = 0
         hote.nouvelEtat()
     }
@@ -129,6 +130,7 @@ class Liaison(
         }
         reussie(client.envoyer("POST", "/v1/activation/code", JSONObject().put("code", d.getString("code"))))
         memoire.ecrire(NUMERO, expediteur)
+        memoire.ecrire(JETON_DIT, null)
         memoire.ecrire(DEMANDE, null)
         hote.nouvelEtat()
         hote.aPousser()
@@ -171,6 +173,7 @@ class Liaison(
         try {
             declarerFamille()
             declarerCarte()
+            declarerJeton()
             annoncerResultats()
             elements(RECUS).takeIf { it.isNotEmpty() }?.let { l ->
                 reussie(client.envoyer("POST", "/v1/recus", JSONArray(l.map { b64(octetsHex(it)) })))
@@ -260,6 +263,22 @@ class Liaison(
         reussie(client.envoyer("PUT", "/v1/cartes", cartes))
         derniereCarte = etat
         dateCarte = horloge()
+    }
+
+    /** L'adresse de ce téléphone chez le service qui le réveille, ou null s'il ne doit plus l'être. */
+    var jetonReveil: String?
+        get() = memoire.lire(JETON)
+        set(v) {
+            if (v == jetonReveil) return
+            memoire.ecrire(JETON, v)
+            hote.aPousser()
+        }
+
+    private fun declarerJeton() {
+        val jeton = jetonReveil
+        if (jeton == memoire.lire(JETON_DIT)) return
+        reussie(client.envoyer("PUT", "/v1/reveil", JSONObject().put("jeton", jeton)))
+        memoire.ecrire(JETON_DIT, jeton)
     }
 
     private fun deposer(t: Transfert) {
@@ -499,6 +518,8 @@ class Liaison(
         private const val RECUS = "recus"
         private const val ANNULES = "annules"
         private const val DEPUIS = "depuis"
+        private const val JETON = "jeton"
+        private const val JETON_DIT = "jeton_dit"
 
         private fun octetsHex(s: String) = ByteArray(s.length / 2) { s.substring(2 * it, 2 * it + 2).toInt(16).toByte() }
     }

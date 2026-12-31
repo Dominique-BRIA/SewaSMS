@@ -54,6 +54,11 @@ FIN
 fi
 # La clé du serveur : si elle est perdue, toutes les attestations déjà reçues par les téléphones le sont aussi.
 grep -q '^SEWASMS_CLE_SERVEUR=' "$env" || echo "SEWASMS_CLE_SERVEUR=$(openssl rand -hex 32)" >> "$env"
+# Facultatif : le compte de service Firebase, pour réveiller les téléphones endormis.
+if [ -f /etc/sewasms/firebase.json ]; then
+    chown root:sewasms /etc/sewasms/firebase.json && chmod 640 /etc/sewasms/firebase.json
+    grep -q '^SEWASMS_FIREBASE=' "$env" || echo "SEWASMS_FIREBASE=/etc/sewasms/firebase.json" >> "$env"
+fi
 mdp=$(sed -n 's/^SPRING_DATASOURCE_PASSWORD=//p' "$env")
 cd /
 if [ "$(sudo -u postgres psql -Atc "select 1 from pg_roles where rolname='sewasms'")" != 1 ]; then

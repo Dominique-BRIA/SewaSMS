@@ -76,6 +76,17 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 -d > sewachat.jks
           printf 'storeFile=sewachat.jks\nstorePassword=%s\nkeyAlias=sewachat\nkeyPassword=%s\n' "$KEYSTORE_PASSWORD" "$KEYSTORE_PASSWORD" > cle.properties
 
+      - name: Service de notification
+        if: github.event_name != 'pull_request'
+        env:
+          GOOGLE_SERVICES: ${{ secrets.GOOGLE_SERVICES }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES" ]; then
+            echo "::warning::Secret GOOGLE_SERVICES absent : l'application ne pourra pas être réveillée par le serveur."
+            exit 0
+          fi
+          printf '%s' "$GOOGLE_SERVICES" > app/google-services.json
+
       - name: Construire les APK
         run: gradle :app:assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest :codec:assembleDebugAndroidTest --console=plain
 

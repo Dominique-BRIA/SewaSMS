@@ -59,6 +59,19 @@
             android:exported="false"
             android:foregroundServiceType="dataSync|remoteMessaging" />
 
+        <!-- Rien n'est demandé à Google tant que l'entraide n'est pas activée. -->
+        <meta-data
+            android:name="firebase_messaging_auto_init_enabled"
+            android:value="false" />
+
+        <service
+            android:name=".ReveilServeur"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
         <service
             android:name=".ReponseRapide"
             android:exported="true"

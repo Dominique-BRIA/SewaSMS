@@ -99,7 +99,7 @@ class Messages(private val base: Base, private val reveil: Reveil, private val a
                 sql.sql("INSERT INTO fragment VALUES (:id, :rang, :d)").param("id", m.id).param("rang", i).param("d", f).update()
             }
             ajouterEnveloppes(m.id, m.enveloppes)
-            if (connecte) reveil.prevenir(b) else repartir(m.id, maintenant)
+            if (connecte) reveil.reveiller(maintenant, b) else repartir(m.id, maintenant)
             Suivi(m.id, ligne(m.id)!!.etat)
         }
     }
@@ -146,7 +146,8 @@ class Messages(private val base: Base, private val reveil: Reveil, private val a
     }
 
     private fun connecte(id: Long, maintenant: Instant) = reveil.connecte(id) ||
-        sql.sql("SELECT coalesce(derniere_vue > :t, false) FROM membre WHERE id_membre = :id").param("t", (maintenant - CONNECTE).sql()).param("id", id).query(Boolean::class.java).single()
+        sql.sql("SELECT coalesce(m.derniere_vue > :vu, false) OR :reveil AND reveillable(m, :t) FROM membre m WHERE id_membre = :id")
+            .param("vu", (maintenant - CONNECTE).sql()).param("reveil", reveil.possible).param("t", maintenant.sql()).param("id", id).query(Boolean::class.java).single()
 
     private fun ligne(id: ByteArray): Ligne? = sql.sql("SELECT * FROM message_relaye WHERE id_message = :id").param("id", id).query { l, _ ->
         Ligne(id, l.getLong("id_expediteur"), l.getLong("id_destinataire"), l.getString("etat"), l.getInt("a_envoyer"), l.getBoolean("relais"), l.instant("date_depot")!!)
@@ -180,7 +181,7 @@ class Messages(private val base: Base, private val reveil: Reveil, private val a
                    s.debut_jour + greatest(0, floor(extract(epoch FROM (:t - s.debut_jour)) / 86400)) * interval '1 day' AS jour
                  FROM carte_sim s JOIN membre m ON m.id_membre = s.id_membre
                  WHERE s.aide <> 'NON' AND m.id_membre NOT IN (:a, :b) AND m.cle_publique IS NOT NULL AND m.empreinte_numero IS NOT NULL
-                   AND m.derniere_vue > :vu AND NOT sanctionne(m.id_membre, :t)
+                   AND (m.derniere_vue > :vu OR :reveil AND reveillable(m, :t)) AND NOT sanctionne(m.id_membre, :t)
                    AND (s.portee IS NULL OR CAST(:operateur AS varchar) = ANY (s.portee))
                    AND (CAST(:pays AS varchar) IS NULL OR left(s.reseau, 3) = CAST(:pays AS varchar))
                    AND (CAST(:message AS bytea) IS NULL
@@ -194,7 +195,7 @@ class Messages(private val base: Base, private val reveil: Reveil, private val a
                  FROM attribution x JOIN message_relaye r ON r.id_message = x.id_message
                  WHERE x.id_sim = c.id_sim AND x.etat IN ('CONFIEE', 'ENVOYEE') AND x.date_confiee > :veille
                ) u WHERE c.proche_a OR c.aide = 'TOUS'""",
-        ).param("a", a).param("b", b).param("t", maintenant.sql()).param("vu", (maintenant - JOIGNABLE).sql()).param("heure", (maintenant - HEURE).sql())
+        ).param("a", a).param("b", b).param("t", maintenant.sql()).param("vu", (maintenant - JOIGNABLE).sql()).param("reveil", reveil.possible).param("heure", (maintenant - HEURE).sql())
             .param("veille", (maintenant - JOUR).sql()).param("muet", (maintenant - MUET).sql())
             .param("operateur", operateur, java.sql.Types.VARCHAR).param("pays", pays, java.sql.Types.VARCHAR).param("message", message, java.sql.Types.BINARY)
             .query { l, _ ->
@@ -244,7 +245,7 @@ class Messages(private val base: Base, private val reveil: Reveil, private val a
             }
         }
         val relais = sql.sql("SELECT DISTINCT id_membre FROM carte_sim WHERE id_sim IN (:sims)").param("sims", parts.map { it.first.sim }).query(Long::class.java).tous()
-        reveil.prevenir(*relais.toLongArray())
+        reveil.reveiller(maintenant, *relais.toLongArray())
         changer(m, "CONFIE", maintenant)
     }
 
@@ -345,7 +346,7 @@ class Messages(private val base: Base, private val reveil: Reveil, private val a
         private val JOUR = Duration.ofDays(1)
         private val CONNECTE = Duration.ofSeconds(60)
 
-        /** Un relais dont on n'a pas de nouvelles depuis plus longtemps n'est pas sollicité. */
+        /** Un relais dont on n'a pas de nouvelles depuis plus longtemps n'est pas sollicité, sauf s'il peut être réveillé. */
         private val JOIGNABLE = Duration.ofMinutes(15)
 
         /** Un relais qui n'a pas répondu, ou qui a refusé, n'est pas redemandé tout de suite pour le même message. */

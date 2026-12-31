@@ -211,6 +211,15 @@ class Famille(private val base: Base, private val reglages: Reglages) {
         }
     }
 
+    fun reveil(moi: Moi, jeton: String?) {
+        if (jeton != null && jeton.length !in 1..4096) refuser("JETON", HttpStatus.BAD_REQUEST)
+        val id = moi.membre
+        base.ecrire {
+            base.jdbc.sql("UPDATE membre SET jeton_reveil = NULL WHERE jeton_reveil = :j").param("j", jeton, java.sql.Types.VARCHAR).update()
+            base.jdbc.sql("UPDATE membre SET jeton_reveil = :j, dernier_reveil = NULL WHERE id_membre = :id").param("j", jeton, java.sql.Types.VARCHAR).param("id", id).update()
+        }
+    }
+
     private val Carte.valable get() = RESEAU.matches(reseau) && portee.orEmpty().all { RESEAU.matches(it) } &&
         limite in 0..sewachat.protocole.Entraide.LIMITE_MAX && relayesJour >= 0 && personnelsJour >= 0
 

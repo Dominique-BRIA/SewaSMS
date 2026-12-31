@@ -59,7 +59,7 @@ class Authentification(private val base: Base, private val reglages: Reglages, p
                 .query { l, _ -> Moi(cle, l.getLong("id_membre"), l.getBoolean("active")) }.optional().orElse(Moi(cle, null, false))
         }
         moi.id?.let {
-            base.jdbc.sql("UPDATE membre SET derniere_vue = :t WHERE id_membre = :id AND (derniere_vue IS NULL OR derniere_vue < :t - interval '20 seconds')")
+            base.jdbc.sql("UPDATE membre SET derniere_vue = :t WHERE id_membre = :id AND (derniere_vue IS NULL OR derniere_vue < :t - interval '20 seconds' OR dernier_reveil > derniere_vue)")
                 .param("t", maintenant.sql()).param("id", it).update()
         }
         q.setAttribute("moi", moi)

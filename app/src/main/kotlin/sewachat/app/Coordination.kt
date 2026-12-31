@@ -52,6 +52,8 @@ class Coordination(private val app: App, cles: Cles, private val emetteur: Emett
     @Volatile var visible = false
     @Volatile private var internet = false
     @Volatile private var dernierDepot = 0L
+    /** Réveillé par le serveur : l'application reste à l'écoute jusqu'à cette heure. */
+    @Volatile private var eveil = 0L
     @Volatile private var connus = emptySet<String>()
     /** Remplace le répertoire du téléphone pendant les essais. */
     internal var repertoireEssai: Set<String>? = null
@@ -87,6 +89,20 @@ class Coordination(private val app: App, cles: Cles, private val emetteur: Emett
         aEcouter.trySend(Unit)
         if (aide) runCatching { app.startForegroundService(Intent(app, ServiceEntraide::class.java)) }
         else app.stopService(Intent(app, ServiceEntraide::class.java))
+        ReveilServeur.regler(app)
+    }
+
+    /** Le serveur a quelque chose pour ce téléphone. Rend la main une fois les nouvelles reçues et l'accusé rendu. */
+    fun reveille() {
+        if (!liaison.active) return
+        eveil = System.currentTimeMillis() + Moteur.MINUTE
+        try {
+            liaison.ecouter(0)
+            liaison.pousser()
+        } catch (e: IOException) {
+            Log.w("SewaSMS", "Réveil sans réponse du serveur", e)
+        }
+        reprendre()
     }
 
     private suspend fun pousser() {
@@ -131,7 +147,7 @@ class Coordination(private val app: App, cles: Cles, private val emetteur: Emett
         Moteur.MINUTE
     }
 
-    private fun doitEcouter() = liaison.active && internet && (visible || aide || System.currentTimeMillis() - dernierDepot < 3 * Moteur.MINUTE)
+    private fun doitEcouter() = liaison.active && internet && (visible || aide || System.currentTimeMillis() < eveil || System.currentTimeMillis() - dernierDepot < 3 * Moteur.MINUTE)
 
     // ------------------------------------------------------------------ Hote et Entourage
 

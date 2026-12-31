@@ -8,6 +8,8 @@ import java.util.Base64
 import java.util.HexFormat
 
 class Numero(val numero: String)
+/** [jeton] : l'adresse de ce téléphone chez le service de notification, ou vide pour ne plus être réveillé. */
+class JetonReveil(val jeton: String?)
 class CodeRecu(val code: String)
 class DemandeRelais(val destinataire: ByteArray, val nombre: Int)
 class Complement(val enveloppes: List<EnveloppeRecue> = emptyList(), val nombre: Int = 0)
@@ -42,6 +44,9 @@ class Api(
 
     @PutMapping("/cartes")
     fun cartes(@RequestAttribute moi: Moi, @RequestBody c: List<Carte>) = famille.cartes(moi, c)
+
+    @PutMapping("/reveil")
+    fun reveil(@RequestAttribute moi: Moi, @RequestBody j: JetonReveil) = famille.reveil(moi, j.jeton)
 
     @PostMapping("/relais")
     fun proposer(@RequestAttribute moi: Moi, @RequestBody d: DemandeRelais) = messages.proposer(moi, d.destinataire, d.nombre)

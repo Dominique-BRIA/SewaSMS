@@ -24,3 +24,5 @@ sewasms:
   # Clés publiques, en base64, des téléphones qui envoient les codes d'activation. Vide : chaque téléphone s'envoie le sien.
   telephones-service: []
   codes-par-jour: 70
+  # Compte de service Firebase, qui réveille les téléphones endormis. Vide : seuls les téléphones à l'écoute sont prévenus.
+  firebase: ""

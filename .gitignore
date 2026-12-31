@@ -7,6 +7,7 @@ build/
 local.properties
 *.jks
 cle.properties
+google-services*.json
 codec/src/main/cpp/aom/
 codec/src/main/cpp/voix/opus/
 serveur/target/
