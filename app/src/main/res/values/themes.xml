@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="fond">#FFFFFF</color>
-    <color name="icone_fond">#000000</color>
+    <color name="noir">#000000</color>
+    <color name="icone_fond">#2A2CE0</color>
     <style name="Theme.SewaSmS" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">@color/fond</item>
+        <item name="android:windowBackground">@drawable/ouverture</item>
     </style>
 </resources>

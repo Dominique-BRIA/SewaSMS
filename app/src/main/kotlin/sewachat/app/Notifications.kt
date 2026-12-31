@@ -27,7 +27,7 @@ class Notifications(private val c: Context) {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-    fun envoi(): Notification = Notification.Builder(c, "envoi").setSmallIcon(R.drawable.ic_message_square)
+    fun envoi(): Notification = Notification.Builder(c, "envoi").setSmallIcon(R.drawable.ic_notification)
         .setContentTitle("SewaSmS échange des SMS").setContentIntent(ouvrir(null)).setOngoing(true).build()
 
     fun cleChangee(k: Contact) = afficher(k, "A changé de téléphone. Ouvrez pour continuer.")
@@ -47,7 +47,7 @@ class Notifications(private val c: Context) {
         if (visible == k.numero) return
         g.notify(
             k.numero, MESSAGE,
-            Notification.Builder(c, "messages").setSmallIcon(R.drawable.ic_message_square).setContentTitle(k.nom).setContentText(texte)
+            Notification.Builder(c, "messages").setSmallIcon(R.drawable.ic_notification).setContentTitle(k.nom).setContentText(texte)
                 .setStyle(Notification.BigTextStyle().bigText(texte)).setContentIntent(ouvrir(k.numero)).setAutoCancel(true)
                 .setCategory(Notification.CATEGORY_MESSAGE).build(),
         )

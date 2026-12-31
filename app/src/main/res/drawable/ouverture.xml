@@ -1,0 +1,9 @@
+<!-- Pendant l'ouverture, avant Android 12. Ensuite, le téléphone s'en charge (values-v31). -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/noir" />
+    <item
+        android:width="240dp"
+        android:height="240dp"
+        android:drawable="@drawable/ic_lancement"
+        android:gravity="center" />
+</layer-list>
