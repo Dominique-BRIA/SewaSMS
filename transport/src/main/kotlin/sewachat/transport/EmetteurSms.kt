@@ -46,6 +46,16 @@ class EmetteurSms(private val contexte: Context) {
                 t.simState == TelephonyManager.SIM_STATE_READY
         }
 
+    /** La carte qui envoie les SMS : son numéro interne, et le code de son opérateur. Null si elle n'est pas prête. */
+    val carte: Pair<String, String>?
+        get() {
+            val id = SubscriptionManager.getDefaultSmsSubscriptionId()
+            val valide = SubscriptionManager.isValidSubscriptionId(id)
+            val t = contexte.getSystemService(TelephonyManager::class.java).let { if (valide) it.createForSubscriptionId(id) else it }
+            if (carteAChoisir || t.simState != TelephonyManager.SIM_STATE_READY) return null
+            return t.simOperator?.takeIf { it.length in 5..6 }?.let { (if (valide) id.toString() else "seule") to it }
+        }
+
     suspend fun envoyer(sms: SmsSortant): Issue {
         if (modeAvion) return Issue.PAS_DE_RESEAU
         sms.texte?.let { return envoyerOrdinaire(sms, it) }

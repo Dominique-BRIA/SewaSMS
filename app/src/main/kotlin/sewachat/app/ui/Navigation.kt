@@ -14,6 +14,14 @@ sealed interface Ecran {
     data class PleinEcran(val idMessage: Long) : Ecran
     data object Parametres : Ecran
     data object Performances : Ecran
+    data object Entraide : Ecran
+    data object VerifierNumero : Ecran
+    data object Aider : Ecran
+    data object SmsOfferts : Ecran
+    data object Famille : Ecran
+    data object Contester : Ecran
+    /** [idMessage] : le message en cause, ou null pour le dernier reçu. */
+    data class Signaler(val numero: String, val idMessage: Long? = null) : Ecran
 }
 
 /** La pile des écrans. Elle survit à une rotation du téléphone. */

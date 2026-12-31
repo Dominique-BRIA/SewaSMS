@@ -44,15 +44,18 @@ import sewachat.protocole.*
 import java.util.Locale
 
 @Composable
-fun LigneChoix(texte: String, choisi: Boolean, choisir: () -> Unit) = Row(
+fun LigneChoix(texte: String, choisi: Boolean, detail: String? = null, choisir: () -> Unit) = Row(
     Modifier.fillMaxWidth().selectable(choisi, role = Role.RadioButton, onClick = choisir).heightIn(min = 48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
     RadioButton(choisi, null, colors = RadioButtonDefaults.colors(couleurs.actionTexte, couleurs.bordureChamp))
-    Text(texte, Modifier.padding(start = 12.dp), style = Style.normal, color = couleurs.texte)
+    Column(Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp)) {
+        Text(texte, style = Style.normal, color = couleurs.texte)
+        detail?.let { Text(it, style = Style.petit, color = couleurs.secondaire) }
+    }
 }
 
 @Composable
-private fun LigneOuvrir(titre: String, detail: String, ouvrir: () -> Unit) = Row(
+fun LigneOuvrir(titre: String, detail: String, ouvrir: () -> Unit) = Row(
     Modifier.fillMaxWidth().clickable(onClick = ouvrir).heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
     Column(Modifier.weight(1f)) {
@@ -89,6 +92,14 @@ fun EcranParametres(n: Navigation) {
                     "Choisir SewaSMS pour tous vos SMS",
                     if (refus) "SewaSMS n’a pas été choisi. Touchez ici pour ouvrir les réglages, puis « SMS »." else "Vos SMS actuels seront repris. Les MMS ne s’ouvrent pas.",
                 ) { if (refus) ouvrirApplicationsParDefaut(contexte) else choisir() }
+            }
+            Titre("Entraide")
+            Carte {
+                val etat by donnees("") {
+                    val l = entraide.liaison
+                    if (!l.active) "Un proche envoie vos messages quand vous n’avez plus de crédit" else if (l.sanction?.suspend == true) "Suspendue" else "Active"
+                }
+                LigneOuvrir("Entraide (Sewa)", etat) { n.aller(Ecran.Entraide) }
             }
             Titre("Photos")
             Carte {

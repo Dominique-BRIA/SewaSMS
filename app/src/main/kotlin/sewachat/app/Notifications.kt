@@ -21,6 +21,7 @@ class Notifications(private val c: Context) {
     init {
         g.createNotificationChannel(NotificationChannel("messages", "Messages", NotificationManager.IMPORTANCE_HIGH))
         g.createNotificationChannel(NotificationChannel("envoi", "Envoi en cours", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
+        g.createNotificationChannel(NotificationChannel("entraide", "Entraide", NotificationManager.IMPORTANCE_MIN).apply { setShowBadge(false) })
     }
 
     private fun ouvrir(numero: String?) = PendingIntent.getActivity(
@@ -30,6 +31,13 @@ class Notifications(private val c: Context) {
 
     fun envoi(): Notification = Notification.Builder(c, "envoi").setSmallIcon(R.drawable.ic_notification)
         .setContentTitle("SewaSMS échange des SMS").setContentIntent(ouvrir(null)).setOngoing(true).build()
+
+    /** Affichée tant que ce téléphone est prêt à aider. [offerts] : SMS envoyés pour les autres aujourd'hui. */
+    fun entraide(offerts: Int): Notification = Notification.Builder(c, "entraide").setSmallIcon(R.drawable.ic_notification)
+        .setContentTitle("Entraide (Sewa) active").setContentText(if (offerts == 0) "Aucun SMS offert aujourd’hui" else "$offerts SMS offerts aujourd’hui")
+        .setContentIntent(ouvrir(null)).setOngoing(true).setOnlyAlertOnce(true).build()
+
+    fun afficherEntraide(offerts: Int) = g.notify(ENTRAIDE, entraide(offerts))
 
     fun cleChangee(k: Contact) = afficher(k, "A changé de téléphone. Ouvrez pour continuer.")
 
@@ -60,6 +68,7 @@ class Notifications(private val c: Context) {
     companion object {
         const val NUMERO = "numero"
         const val ENVOI = 1
+        const val ENTRAIDE = 3
         private const val MESSAGE = 2
     }
 }

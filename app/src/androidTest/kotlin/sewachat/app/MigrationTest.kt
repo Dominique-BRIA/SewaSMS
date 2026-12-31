@@ -39,12 +39,18 @@ class MigrationTest {
             db.execSQL("ALTER TABLE contact RENAME TO recent")
             db.execSQL("CREATE TABLE contact AS SELECT $contact FROM recent")
             db.execSQL("DROP TABLE recent")
+            db.execSQL("ALTER TABLE transfert DROP COLUMN internet")
+            db.execSQL("DROP TABLE relais")
+            db.execSQL("DROP TABLE envoi")
             db.version = 2
         }
         BaseSqlite(contexte, nom).use { b ->
             val retenu = b.messages("+237650000001").single()
             assertEquals(null, b.contact("+237650000002")!!.attestation)
             assertEquals(0L, b.contact("+237650000002")!!.dateAttestation)
+            assertFalse(b.contact("+237650000002")!!.bloque)
+            b.noter(sewachat.liaison.Envoi(5, "s", null))
+            assertEquals(1, b.envois(5).size)
             assertEquals("Salut", retenu.texte)
             assertEquals("un message retenu peut être renvoyé", EtatMessage.NON_ENVOYE, retenu.etat)
             assertFalse(retenu.clair)

@@ -99,11 +99,9 @@ class Liaison(
     fun demanderCode(numero: String): String {
         val r = reussie(client.envoyer("POST", "/v1/activation", JSONObject().put("numero", numero)))
         val code = r.objet.texteOuNul("code") ?: throw Refus("INDISPONIBLE")
-        memoire.ecrire(DEMANDE, JSONObject().put("numero", numero).put("code", code).put("date", horloge()).toString())
+        memoire.ecrire(DEMANDE, JSONObject().put("numero", numero).put("code", code).toString())
         return "SewaSMS vérifie ce numéro : $code. Aucune action nécessaire."
     }
-
-    val verificationEnCours get() = memoire.lire(DEMANDE)?.let { horloge() - JSONObject(it).getLong("date") in 0..VALIDITE } == true
 
     fun annulerVerification() = memoire.ecrire(DEMANDE, null)
 
@@ -380,19 +378,19 @@ class Liaison(
     // ------------------------------------------------------------------ Aider
 
     /** Le prochain SMS à envoyer pour quelqu'un, si les limites de ce téléphone le permettent. */
-    fun prochainRelais(): SmsSortant? {
-        synchronized(verrou) {
-            while (true) {
-                val t = registre.taches().firstOrNull { it.etat == EtatTache.A_ENVOYER } ?: return null
-                val carte = hote.carte()
-                val permis = active && aide != Aide.NON && carte != null && sim(carte) == t.sim && horloge() <= t.limite && Entraide.capacite(compteurs(t.sim, t.numero)) > 0
-                if (permis) {
-                    val transport = if (t.sms.size <= TAILLE_ENTETE + Marquage.TAILLE + Marquage.UTILE_REDUIT) Transport.SIMPLE else Transport.UNICODE
-                    return SmsSortant.relaye(t.numero, transport, t.sms, t.id)
-                }
-                registre.modifier(t.copy(etat = EtatTache.REFUSEE, numero = ""))
-                hote.aPousser()
+    fun prochainRelais(): SmsSortant? = synchronized(verrou) { chercherRelais() }
+
+    private fun chercherRelais(): SmsSortant? {
+        while (true) {
+            val t = registre.taches().firstOrNull { it.etat == EtatTache.A_ENVOYER } ?: return null
+            val carte = hote.carte()
+            val permis = active && aide != Aide.NON && carte != null && sim(carte) == t.sim && horloge() <= t.limite && Entraide.capacite(compteurs(t.sim, t.numero)) > 0
+            if (permis) {
+                val transport = if (t.sms.size <= TAILLE_ENTETE + Marquage.TAILLE + Marquage.UTILE_REDUIT) Transport.SIMPLE else Transport.UNICODE
+                return SmsSortant.relaye(t.numero, transport, t.sms, t.id)
             }
+            registre.modifier(t.copy(etat = EtatTache.REFUSEE, numero = ""))
+            hote.aPousser()
         }
     }
 
@@ -434,6 +432,16 @@ class Liaison(
         )
     }
 
+    fun compteursDuJour() = hote.carte()?.let { compteurs(sim(it)) } ?: Entraide.Compteurs(limite)
+
+    /** SMS offerts chaque jour, du plus récent au plus ancien : aujourd'hui en premier. */
+    fun offerts(jours: Int): List<Pair<Long, Int>> {
+        val debut = Calendar.getInstance().apply { timeInMillis = debutDuJour() }
+        val dates = List(jours) { debut.timeInMillis.also { debut.add(Calendar.DAY_OF_MONTH, -1) } }
+        val envois = registre.envois(dates.last()).filter { it.aide != null }
+        return dates.mapIndexed { i, d -> d to envois.count { it.date >= d && (i == 0 || it.date < dates[i - 1]) } }
+    }
+
     private fun anonyme(numero: String) = hex(hmac(cles.privee, numero.toByteArray()).copyOf(8))
 
     private fun sim(c: CarteSim): String {
@@ -464,7 +472,6 @@ class Liaison(
     companion object {
         private const val HEURE = 60 * Moteur.MINUTE
         private const val CONNECTE = 75 * Moteur.SECONDE
-        private const val VALIDITE = 10 * Moteur.MINUTE
         private val CODE = Regex("^SewaSMS vérifie ce numéro : (\\d{6})\\.")
         private val NUMEROS = Regex("\\+237[26]\\d{8}")
         private const val NUMERO = "numero"

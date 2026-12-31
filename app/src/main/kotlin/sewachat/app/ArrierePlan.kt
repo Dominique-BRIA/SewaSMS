@@ -54,6 +54,29 @@ class ServiceEnvoi : Service() {
     }
 }
 
+/** Garde ce téléphone joignable tant qu'il aide les autres. */
+class ServiceEntraide : Service() {
+    override fun onBind(i: Intent?): IBinder? = null
+
+    override fun onStartCommand(i: Intent?, drapeaux: Int, id: Int): Int {
+        try {
+            val type = when {
+                Build.VERSION.SDK_INT >= 34 -> ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING
+                Build.VERSION.SDK_INT >= 29 -> ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                else -> 0
+            }
+            ServiceCompat.startForeground(this, Notifications.ENTRAIDE, app.notifications.entraide(app.entraide.offerts), type)
+        } catch (e: IllegalStateException) {
+            // Refusé en arrière-plan : il démarrera à la prochaine ouverture de l'application.
+            Log.w("SewaSMS", "Service de l'entraide refusé", e)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (!app.entraide.aide) stopSelf()
+        return START_STICKY
+    }
+}
+
 class TacheEnvoi : JobService() {
     private var attente: Job? = null
 
@@ -93,5 +116,6 @@ class TacheEnvoi : JobService() {
 class Reveil : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         if (c.app.smsAutorises) c.app.pompe.relancer()
+        c.app.entraide.reprendre()
     }
 }

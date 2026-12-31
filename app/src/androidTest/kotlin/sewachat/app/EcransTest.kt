@@ -56,20 +56,28 @@ class EcransTest {
     private val paul = "+237690000004"
     private val aline = "+237650000005"
     private var theme = "clair"
+    private val entraide get() = app.getSharedPreferences("entraide", android.content.Context.MODE_PRIVATE)
 
     private fun vider() {
-        for (t in listOf("contact", "message", "transfert", "fragment", "controle", "mesure", "releve")) app.base.writableDatabase.delete(t, null, null)
+        for (t in listOf("contact", "message", "transfert", "fragment", "controle", "mesure", "releve", "relais", "envoi")) app.base.writableDatabase.delete(t, null, null)
+        entraide.edit().clear().commit()
+        app.entraide.avis.value = null
         app.change()
     }
 
+    private fun cle(n: Int) = Cles(ByteArray(32) { (it + n).toByte() }).publique
+
     @Before fun remplir() {
+        // Jamais le vrai serveur : une adresse où personne ne répond.
+        Coordination.adresse = "http://127.0.0.1:9"
         vider()
-        val cle = Cles(ByteArray(32) { (it + 1).toByte() }).publique
+        app.entraide.repertoireEssai = setOf(estelle, junior, maman)
+        app.entraide.relireRepertoire()
         val t = System.currentTimeMillis()
         val b = app.base
-        b.enregistrer(Contact(estelle, "Estelle Fotso", EtatContact.VERIFIE, clePublique = cle))
-        b.enregistrer(Contact(junior, "Junior Mbarga", EtatContact.NON_VERIFIE, clePublique = cle))
-        b.enregistrer(Contact(maman, "Maman", EtatContact.NON_VERIFIE, clePublique = cle))
+        b.enregistrer(Contact(estelle, "Estelle Fotso", EtatContact.VERIFIE, clePublique = cle(1)))
+        b.enregistrer(Contact(junior, "Junior Mbarga", EtatContact.NON_VERIFIE, clePublique = cle(2)))
+        b.enregistrer(Contact(maman, "Maman", EtatContact.NON_VERIFIE, clePublique = cle(3), attestation = ByteArray(20)))
         // Paul et Aline n'ont pas SewaSMS, ou pas encore répondu.
         b.enregistrer(Contact(paul, "Paul Essomba", EtatContact.ATTENTE, dateCle = t, nbCles = 1))
         b.enregistrer(Contact("MTN", "MTN", EtatContact.NOUVEAU))
@@ -205,6 +213,86 @@ class EcransTest {
         photographier("10-performances")
         ecran.onNodeWithText("Partager le résultat").performScrollTo()
         photographier("11-performances-resultat")
+    }
+
+    @Test fun entraideClaire() = visiterEntraide(Theme.CLAIR)
+    @Test fun entraideSombre() = visiterEntraide(Theme.SOMBRE)
+
+    private fun visiterEntraide(t: Theme) {
+        theme = t.name.lowercase()
+        app.reglages.changer { it.copy(theme = t) }
+        aller(Ecran.Entraide)
+        attendre("Activer l’entraide")
+        photographier("60-entraide-presentation")
+        ecran.onNodeWithText("Activer l’entraide").performClick()
+        ecran.onNode(hasSetTextAction()).performTextReplacement("+237 6 99 00 00 01")
+        photographier("61-entraide-numero")
+        ecran.onNodeWithText("Vérifier mon numéro").performClick()
+        attendre("Internet est nécessaire. Vérifiez votre connexion")
+        photographier("62-entraide-sans-internet")
+
+        val maintenant = System.currentTimeMillis()
+        fun membre(n: Int, reciproque: Boolean, active: Boolean) =
+            "{\"cle\":\"${android.util.Base64.encodeToString(cle(n), android.util.Base64.NO_WRAP)}\",\"reciproque\":$reciproque,\"active\":$active}"
+        entraide.edit().putString("numero", "+237699000001").putString("aide", "FAMILLE").putString("limite", "50")
+            .putString("famille", "[${membre(1, true, true)},${membre(2, false, false)},${membre(3, true, false)}]").commit()
+        for ((jours, n) in listOf(0 to 9, 1 to 14, 3 to 22, 4 to 6)) repeat(n) { app.base.noter(sewachat.liaison.Envoi(maintenant - jours * 86_400_000L, "s", "x")) }
+        val refuse = app.base.ajouter(Message(numero = maman, recu = false, genre = Genre.TEXTE, texte = "Il faut autre chose ?", etat = EtatMessage.NON_ENVOYE, date = maintenant))
+        for ((e, s) in listOf(EtatMessage.RELAYE to "Oui, avec les enfants.", EtatMessage.CONFIE to "On apporte le poisson."))
+            app.base.ajouter(Message(numero = maman, recu = false, genre = Genre.TEXTE, texte = s, etat = e, date = maintenant - 1000))
+        app.base.ajouter(Transfert(numero = junior, sortant = false, type = TypeTrame.RELAIS, compteur = 77, k = 1, taille = 40, transport = Transport.UNICODE, etat = EtatTransfert.TERMINE, date = maintenant))
+        app.base.ajouter(Message(numero = junior, recu = true, genre = Genre.TEXTE, texte = "Si tu ne payes pas demain, tu vas voir.", etat = EtatMessage.ARRIVE, compteur = 77, date = maintenant))
+        app.version.value++
+
+        aller(Ecran.Entraide)
+        attendre("2 personnes")
+        attendre("9 aujourd’hui")
+        photographier("63-entraide-accueil")
+        ecran.onNodeWithText("Aider les autres").performClick()
+        attendre("Qui voulez-vous aider ?")
+        photographier("64-entraide-aider")
+        aller(Ecran.SmsOfferts)
+        attendre("14 SMS")
+        photographier("65-entraide-offerts")
+        aller(Ecran.Famille)
+        attendre("Peut recevoir vos messages")
+        attendre("Ne vous a pas encore")
+        photographier("66-entraide-famille")
+        ecran.onNodeWithContentDescription("Options pour Estelle Fotso").performClick()
+        ecran.onNodeWithText("Retirer de ma famille (Ma Sewa)").performClick()
+        ecran.onNodeWithText("Retirer").performClick()
+        attendre("Retirés par vous")
+        assertTrue(!app.entraide.estProche(estelle))
+
+        aller(Ecran.Conversation(maman))
+        attendre("Demander à l’entraide, 1 SMS")
+        photographier("67-entraide-conversation")
+        ecran.onNodeWithText("Demander à l’entraide, 1 SMS").performClick()
+        ecran.waitUntil(10_000) { app.moteur.aConfier().singleOrNull()?.idMessage == refuse }
+        assertEquals("aucun SMS ne part de ce téléphone", null, app.moteur.prochainSms())
+
+        aller(Ecran.Signaler(junior))
+        attendre("Si tu ne payes pas demain")
+        ecran.onNodeWithText("Menace ou insulte").performClick()
+        photographier("68-entraide-signaler")
+        aller(Ecran.Signaler(estelle))
+        attendre("Bloquer Estelle")
+        ecran.onNodeWithText("Bloquer Estelle").performClick()
+        ecran.waitUntil(10_000) { app.base.contact(estelle)!!.bloque }
+        aller(Ecran.Conversation(estelle))
+        attendre("Contact bloqué.")
+        photographier("69-bloque")
+        ecran.onNodeWithText("Débloquer").performClick()
+        attendreAbsence("Contact bloqué.")
+
+        entraide.edit().putString("sanction", "{\"id\":1,\"type\":\"PROVISOIRE\",\"raison\":\"x\",\"fin\":${maintenant + 7 * 86_400_000L},\"contestee\":false,\"reponse\":null}").commit()
+        app.version.value++
+        aller(Ecran.Entraide)
+        attendre("Entraide suspendue jusqu’au")
+        photographier("70-entraide-suspendue")
+        ecran.onNodeWithText("Contester").performClick()
+        ecran.onNode(hasSetTextAction()).performTextInput("Mes cousins ont signalé mes messages pour plaisanter.")
+        photographier("71-entraide-contester")
     }
 
     @Test fun enTeteQuiSeReduit() {

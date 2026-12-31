@@ -19,8 +19,8 @@ android {
         applicationId = "com.dominiquebria.sewachat"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "1.4.0"
+        versionCode = 6
+        versionName = "2.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -69,6 +69,7 @@ android {
 
 dependencies {
     implementation(project(":protocole"))
+    implementation(project(":liaison"))
     implementation(project(":codec"))
     implementation(project(":transport"))
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))

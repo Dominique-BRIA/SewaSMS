@@ -49,6 +49,7 @@ class App : Application(), Destinataire, Evenements {
     lateinit var moteur: Moteur private set
     lateinit var pompe: Pompe private set
     lateinit var notifications: Notifications private set
+    lateinit var entraide: Coordination private set
     private lateinit var maCle: ByteArray
     private val calcul = Mutex()
     private val reprise = Mutex()
@@ -70,8 +71,10 @@ class App : Application(), Destinataire, Evenements {
         notifications = Notifications(this)
         val cles = reglages.cles()
         maCle = cles.publique
-        moteur = Moteur(base, cles, System::currentTimeMillis, this)
-        pompe = Pompe(portee, moteur, EmetteurSms(this), ::preparerNette, ::programmerReveil, smsDuTelephone::noterEnvoi)
+        val emetteur = EmetteurSms(this)
+        entraide = Coordination(this, cles, emetteur)
+        moteur = Moteur(base, cles, System::currentTimeMillis, this, entraide)
+        pompe = Pompe(portee, moteur, emetteur, ::preparerNette, ::programmerReveil, smsDuTelephone::noterEnvoi, entraide)
         val verrou = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "sewachat:envoi")
         verrou.setReferenceCounted(false)
         portee.launch {
@@ -83,6 +86,7 @@ class App : Application(), Destinataire, Evenements {
             }
         }
         portee.launch { base.purgerOriginaux(System.currentTimeMillis() - 7 * Moteur.JOUR) }
+        entraide.demarrer()
         synchroniser()
         if (smsAutorises) pompe.relancer()
     }
@@ -90,7 +94,9 @@ class App : Application(), Destinataire, Evenements {
     /** Suit le choix de l'application SMS du téléphone, reprend les SMS déjà présents et les noms ajoutés au répertoire. */
     fun synchroniser() {
         parDefaut.value = smsDuTelephone.parDefaut
+        entraide.reprendre()
         portee.launch {
+            entraide.relireRepertoire()
             reprise.withLock {
                 if (!parDefaut.value) reglages.smsRepris = false
                 else if (!reglages.smsRepris) smsDuTelephone.lire(3000)?.let { anciens ->
@@ -111,9 +117,12 @@ class App : Application(), Destinataire, Evenements {
 
     override fun change() {
         version.update { it + 1 }
+        entraide.aPousser()
         if (smsAutorises) pompe.relancer()
     }
 
+    override fun relaisAnnule(id: ByteArray) = entraide.liaison.noterAnnule(id)
+    override fun relaisRecu(id: ByteArray) = entraide.liaison.noterRecu(id)
     override fun cleChangee(c: Contact) { if (c.cleChangee) portee.launch { notifications.cleChangee(c) } }
     override fun messageRecu(c: Contact, m: Message) { portee.launch { notifications.message(c, m) } }
 
@@ -131,7 +140,7 @@ class App : Application(), Destinataire, Evenements {
     override fun ordinaireRecu(expediteur: String, texte: String, fini: () -> Unit) {
         portee.launch {
             try {
-                recevoirTexte(expediteur, texte)
+                if (!entraide.verificationRecue(expediteur, texte)) recevoirTexte(expediteur, texte)
             } finally {
                 fini()
             }
@@ -150,6 +159,7 @@ class App : Application(), Destinataire, Evenements {
 
     /** Quand une autre application est celle des SMS du téléphone, elle notifie et enregistre déjà ce texte. */
     private fun recevoirTexte(expediteur: String, texte: String) {
+        if (base.contact(repertoire.adresse(expediteur))?.bloque == true) return
         moteur.recevoirOrdinaire(repertoire.adresse(expediteur), texte, smsDuTelephone.parDefaut) { repertoire.nomOuNumero(it) }
         smsDuTelephone.noterReception(expediteur, texte)
     }

@@ -21,6 +21,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LinearProgressIndicator
@@ -115,6 +117,14 @@ fun EcranConversation(n: Navigation, numero: String, prerempli: String = "") {
                         menu = false
                         n.aller(Ecran.Fiche(numero))
                     })
+                    if (c.telephone) DropdownMenuItem({ Text("Signaler", style = Style.normal) }, {
+                        menu = false
+                        n.aller(Ecran.Signaler(numero))
+                    })
+                    DropdownMenuItem({ Text(if (c.bloque) "Débloquer" else "Bloquer", style = Style.normal) }, {
+                        menu = false
+                        app.agir { moteur.bloquer(numero, !c.bloque) }
+                    })
                     if (f.messages.isNotEmpty()) DropdownMenuItem({ Text("Supprimer la conversation", style = Style.normal, color = couleurs.erreur) }, {
                         menu = false
                         supprimer = true
@@ -124,6 +134,10 @@ fun EcranConversation(n: Navigation, numero: String, prerempli: String = "") {
         }
         BandeauReseau(reseau)
         BandeauContact(c)
+        val avisEntraide by app.entraide.avis.collectAsStateWithLifecycle()
+        avisEntraide?.takeIf { it.numero == numero }?.let { a ->
+            Bandeau(R.drawable.ic_circle_alert, a.texte) { BoutonLien("Fermer", Modifier.padding(start = 36.dp)) { app.entraide.avis.value = null } }
+        }
         val liste = rememberLazyListState()
         LaunchedEffect(dernier) { liste.scrollToItem(0) }
         LazyColumn(
@@ -234,6 +248,7 @@ private fun BandeauContact(c: Contact) {
     var detail by remember { mutableStateOf(false) }
     val relier: () -> Unit = { app.agir { moteur.relier(c.numero) } }
     when {
+        c.bloque -> Bandeau(R.drawable.ic_circle_alert, "Contact bloqué. Ses messages n’arrivent plus sur ce téléphone.") { BoutonBandeau("Débloquer") { app.agir { moteur.bloquer(c.numero, false) } } }
         c.cleChangee -> Bandeau(R.drawable.ic_circle_alert, "$qui a changé de téléphone ou réinstallé SewaSMS. En cas de doute, appelez avant de continuer.") { BoutonBandeau("Continuer, 1 SMS", relier) }
         c.etat == EtatContact.SUSPENDU -> Bandeau(
             R.drawable.ic_circle_alert, "Les codes étaient différents. Vos messages pourraient être lus par quelqu’un d’autre.",
@@ -365,6 +380,10 @@ private fun BulleMessage(n: Navigation, c: Contact, m: Message, envoi: Transfert
     val app = application
     val presse = LocalClipboardManager.current
     var menu by remember { mutableStateOf(false) }
+    // SMS que l'entraide enverrait pour ce message, ou null si elle ne peut pas aider.
+    val parEntraide = remember(c, m, app.entraide.liaison.active) {
+        if (app.entraide.liaison.active && app.entraide.liaison.sanction?.suspend != true && app.moteur.peutConfier(c, m)) app.moteur.nbSmsRelais(m) else null
+    }
     val reseauDisponible = app.pompe.reseau.collectAsStateWithLifecycle().value == sewachat.app.Reseau.DISPONIBLE
     Bulle(m.recu, m.genre == Genre.IMAGE, { menu = true }, {
         DropdownMenu(menu, { menu = false }, containerColor = couleurs.surface) {
@@ -377,6 +396,8 @@ private fun BulleMessage(n: Navigation, c: Contact, m: Message, envoi: Transfert
             if (app.moteur.peutCorriger(c, m)) Choix("Modifier", action = corriger)
             if (!m.recu && c.peutComposer && !m.changement.supprime && (m.etat == EtatMessage.NON_CONFIRME || m.etat == EtatMessage.NON_ENVOYE || m.etat == EtatMessage.ANNULE))
                 Choix("Renvoyer") { app.agir { moteur.renvoyer(m.id) } }
+            if (parEntraide != null && m.etat != EtatMessage.ATTENTE) Choix("Demander à l’entraide, ${sms(parEntraide)}") { app.entraide.confier(m.id) }
+            if (m.recu && c.telephone && remember(m) { app.moteur.preuve(m.id) } != null) Choix("Signaler") { n.aller(Ecran.Signaler(c.numero, m.id)) }
             Choix("Supprimer", couleurs.erreur, supprimer)
         }
     }) {
@@ -424,10 +445,20 @@ private fun BulleMessage(n: Navigation, c: Contact, m: Message, envoi: Transfert
             Text("Modification non envoyée", marge, style = Style.petit, color = couleurs.erreur)
             if (app.moteur.peutCorriger(c, m)) BoutonLien("Réessayer, ${sms(app.moteur.nbSmsCorrection(c, m, m.texte))}", icone = R.drawable.ic_refresh_cw) { app.agir { moteur.corriger(m.id, m.texte) } }
         }
-        if (m.etat == EtatMessage.NON_ENVOYE && c.peutComposer)
+        if (m.etat == EtatMessage.NON_ENVOYE && c.peutComposer && parEntraide == null)
             BoutonLien("Renvoyer", icone = R.drawable.ic_refresh_cw) { app.agir { moteur.renvoyer(m.id) } }
         if (!m.recu && m.etat == EtatMessage.ATTENTE && (envoi == null || (envoi.objectif == 1 || envoi.ordinaire) && !reseauDisponible)) BoutonLien("Annuler") { app.agir { moteur.annuler(m.id) } }
         if (m.etat == EtatMessage.NON_ENVOYE) Text("Si l’échec se répète, vérifiez votre crédit SMS.", marge, style = Style.petit, color = couleurs.secondaire)
+    }
+    if (parEntraide != null && m.etat == EtatMessage.NON_ENVOYE) Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.End, Alignment.CenterVertically) {
+        BoutonLien("Réessayer") { app.agir { moteur.renvoyer(m.id) } }
+        Button(
+            { app.entraide.confier(m.id) }, Modifier.weight(1f, false).padding(start = 4.dp).heightIn(min = 48.dp), shape = RoundedCornerShape(Rayon.bouton),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), colors = ButtonDefaults.buttonColors(couleurs.action, couleurs.surAction),
+        ) {
+            Icone(R.drawable.ic_hand_heart, 20.dp, couleurs.surAction)
+            Text("Demander à l’entraide, ${sms(parEntraide)}", Modifier.padding(start = 8.dp), style = Style.moyenFort)
+        }
     }
 }
 

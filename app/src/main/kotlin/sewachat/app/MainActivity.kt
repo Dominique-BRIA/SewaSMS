@@ -62,6 +62,13 @@ class MainActivity : ComponentActivity() {
             is Ecran.PleinEcran -> EcranPleinEcran(n, e.idMessage)
             Ecran.Parametres -> EcranParametres(n)
             Ecran.Performances -> EcranPerformances(n)
+            Ecran.Entraide -> EcranEntraide(n)
+            Ecran.VerifierNumero -> EcranVerifierNumero(n)
+            Ecran.Aider -> EcranAider(n)
+            Ecran.SmsOfferts -> EcranSmsOfferts(n)
+            Ecran.Famille -> EcranFamille(n)
+            Ecran.Contester -> EcranContester(n)
+            is Ecran.Signaler -> EcranSignaler(n, e.numero, e.idMessage)
         }
     }
 
@@ -74,6 +81,17 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         verifier()
         app.synchroniser()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        app.entraide.visible = true
+        app.entraide.reprendre()
+    }
+
+    override fun onStop() {
+        app.entraide.visible = false
+        super.onStop()
     }
 
     override fun onNewIntent(i: Intent) {

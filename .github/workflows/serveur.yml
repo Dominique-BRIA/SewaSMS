@@ -3,9 +3,9 @@ name: Serveur
 on:
   push:
     branches: [main, 'version-*']
-    paths: ['serveur/**', 'protocole/**', '.github/workflows/serveur.yml']
+    paths: ['serveur/**', 'protocole/**', 'liaison/**', '.github/workflows/serveur.yml']
   pull_request:
-    paths: ['serveur/**', 'protocole/**', '.github/workflows/serveur.yml']
+    paths: ['serveur/**', 'protocole/**', 'liaison/**', '.github/workflows/serveur.yml']
   workflow_dispatch:
 
 permissions:

@@ -24,7 +24,7 @@ class Reponse(val statut: Int, private val corps: String) {
 }
 
 /** Parle au serveur. Chaque demande est signée ; une panne ou un serveur occupé lève une [IOException]. */
-class Client(private val adresse: () -> String, private val cles: Cles, serveur: ByteArray, private val horloge: () -> Long) {
+class Client(private val adresse: () -> String, private val cles: Cles, val serveur: ByteArray, private val horloge: () -> Long) {
     private val lien = checkNotNull(LienServeur.duTelephone(cles, serveur)) { "Clé du serveur inutilisable" }
 
     /** Écart entre l'heure du serveur et celle du téléphone, souvent mal réglée. */
