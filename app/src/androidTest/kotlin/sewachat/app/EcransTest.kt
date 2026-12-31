@@ -253,8 +253,12 @@ class EcransTest {
     @Test fun ecrireDepuisUneAutreApplication() {
         val i = android.content.Intent(android.content.Intent.ACTION_SENDTO, Uri.parse("smsto:671000008?body=J%27arrive%20%26%20je%20t%27appelle")).setPackage(app.packageName)
         assertEquals("J'arrive & je t'appelle", LienSms.lire(i)!!.texte)
+        val origine = ecran.activity.intent
         ecran.runOnUiThread { ecran.activity.startActivity(i) }
         attendre("J'arrive & je t'appelle")
+        photographier("43-depuis-une-autre-application")
+        // L'outil d'essai reconnaît l'écran à son intention de départ.
+        ecran.runOnUiThread { ecran.activity.intent = origine }
         val c = app.base.contacts().single { it.numero.endsWith("671000008") }
         assertEquals("rien ne part seul", 0, app.base.messages(c.numero).size)
         assertEquals(null, LienSms.lire(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse("https://exemple.cm"))))
