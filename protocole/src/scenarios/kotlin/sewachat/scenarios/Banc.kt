@@ -33,9 +33,13 @@ class Banc(
         var envoyes = 0
         var libre = 0L
         var issue = Issue.ENVOYE
+
+        /** Faux : ce téléphone n'a que son application SMS. */
+        var sewachat = true
+        val smsLisibles = ArrayList<String>()
     }
 
-    private class Transit(val vers: Telephone, val de: String, val t: Transport, val octets: ByteArray, val arrivee: Long)
+    private class Transit(val vers: Telephone, val de: String, val t: Transport, val octets: ByteArray, val arrivee: Long, val texte: String? = null)
 
     val a = Telephone("+237699000001", creer("a"))
     val b = Telephone("+237677000002", creer("b"))
@@ -46,7 +50,9 @@ class Banc(
         heure += 1000
         for (t in enRoute.filter { it.arrivee <= heure }.sortedBy { it.arrivee }) {
             enRoute.remove(t)
-            t.vers.moteur.recevoir(t.de, t.t, t.octets)
+            if (t.texte != null) t.vers.smsLisibles += t.texte
+            if (!t.vers.sewachat) continue
+            if (t.texte != null) t.vers.moteur.recevoirOrdinaire(t.de, t.texte) else t.vers.moteur.recevoir(t.de, t.t, t.octets)
         }
         for ((de, vers) in listOf(a to b, b to a)) {
             de.moteur.echeances()
@@ -54,6 +60,14 @@ class Banc(
             val sms = de.moteur.prochainSms() ?: continue
             de.libre = heure + 3000
             check(sms.numero == vers.numero)
+            sms.texte?.let { texte ->
+                de.moteur.resultat(sms, de.issue, 1500)
+                if (de.issue == Issue.ENVOYE) {
+                    de.envoyes += SmsOrdinaire.nombre(texte)
+                    if (hasard.nextDouble() >= perte) enRoute += Transit(vers, de.numero, sms.transport, sms.octets, heure + 1000 + hasard.nextLong(delaiMax), texte)
+                }
+            }
+            if (sms.texte != null) continue
             // Chaque SMS doit tenir dans un seul SMS réel et survivre à son codage.
             val recu = if (sms.transport == Transport.BINAIRE) sms.octets.also { check(it.size <= 133) }
             else {

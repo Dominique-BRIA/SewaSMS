@@ -23,6 +23,8 @@ class StockageMemoire : Stockage {
     override fun ajouter(m: Message) = (++suite).also { messages[it] = m.copy(id = it) }
     override fun modifier(m: Message) { messages[m.id] = m }
     override fun supprimerMessages(numero: String) { messages.values.removeAll { it.numero == numero } }
+    override fun supprimerMessage(id: Long) { messages.remove(id) }
+    override fun effacerImage(m: Message) { m.image?.let { images.remove(it) } }
     override fun transfert(id: Long) = transferts[id]
     override fun transfert(numero: String, sortant: Boolean, compteur: Long) =
         transferts.values.firstOrNull { it.numero == numero && it.sortant == sortant && it.compteur == compteur }

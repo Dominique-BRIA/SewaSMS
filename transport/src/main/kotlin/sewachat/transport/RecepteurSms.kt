@@ -10,6 +10,7 @@ import sewachat.protocole.Transport
 interface Destinataire {
     /** [fini] doit être appelé une fois le SMS enregistré. */
     fun smsRecu(expediteur: String, transport: Transport, octets: ByteArray, fini: () -> Unit)
+    fun ordinaireRecu(expediteur: String, texte: String, fini: () -> Unit)
 }
 
 class RecepteurSms : BroadcastReceiver() {
@@ -22,7 +23,11 @@ class RecepteurSms : BroadcastReceiver() {
             if (o.isEmpty()) return
             Transport.BINAIRE to o
         } else {
-            Transport.depuisTexte(parties.joinToString("") { it.messageBody.orEmpty() }) ?: return
+            val texte = parties.joinToString("") { it.messageBody.orEmpty() }
+            Transport.depuisTexte(texte) ?: run {
+                val attente = goAsync()
+                return app.ordinaireRecu(expediteur, texte) { attente.finish() }
+            }
         }
         val attente = goAsync()
         app.smsRecu(expediteur, transport, octets) { attente.finish() }

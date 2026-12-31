@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalFoundationApi::class)
+
 package sewachat.app.ui
 
 import android.graphics.Bitmap
@@ -9,12 +11,15 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LinearProgressIndicator
@@ -23,7 +28,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -36,6 +40,8 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -43,7 +49,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import sewachat.app.R
 import sewachat.app.Repertoire
@@ -62,6 +67,10 @@ fun EcranConversation(n: Navigation, numero: String) {
     var texte by rememberSaveable(numero) { mutableStateOf("") }
     var menu by remember { mutableStateOf(false) }
     var supprimer by remember { mutableStateOf(false) }
+    var aEffacer by remember { mutableStateOf<Message?>(null) }
+    // Le message en cours de modification, et le brouillon mis de côté pendant ce temps.
+    var corrige by rememberSaveable(numero) { mutableStateOf<Long?>(null) }
+    var brouillon by rememberSaveable(numero) { mutableStateOf("") }
 
     // Ouverte et visible : ses messages sont lus et ne sont plus notifiés.
     var visible by remember { mutableStateOf(true) }
@@ -85,15 +94,6 @@ fun EcranConversation(n: Navigation, numero: String) {
         Barre("Conversation", retour = n::retour)
         Vide(R.drawable.ic_message_square, "Cette conversation n’existe plus.")
     }
-    // L'absence de réponse dépend de l'heure : l'écran la vérifie tant qu'il attend.
-    var tour by remember { mutableIntStateOf(0) }
-    if (c.etat == EtatContact.ATTENTE) LaunchedEffect(numero) {
-        while (true) {
-            delay(10_000)
-            tour++
-        }
-    }
-    val sansReponse = remember(tour, c) { app.moteur.sansReponse(c) }
 
     Column(Modifier.fillMaxSize()) {
         Barre(c.nom, Repertoire.afficher(numero).takeIf { it != c.nom }, n::retour, avatar = c.nom, surTitre = { n.aller(Ecran.Fiche(numero)) }) {
@@ -112,7 +112,7 @@ fun EcranConversation(n: Navigation, numero: String) {
             }
         }
         BandeauReseau(reseau)
-        BandeauContact(c, sansReponse)
+        BandeauContact(c)
         val liste = rememberLazyListState()
         LaunchedEffect(dernier) { liste.scrollToItem(0) }
         LazyColumn(
@@ -121,7 +121,7 @@ fun EcranConversation(n: Navigation, numero: String) {
         ) {
             // Une photo en cours d'arrivée, sauf si c'est la version nette d'un aperçu déjà affiché.
             val nette = f.messages.lastOrNull { it.nette == EtatNette.DEMANDEE }
-            val entrants = f.transferts.filter { !it.sortant && it.type == TypeTrame.IMG && it.recus > 0 }
+            val entrants = f.transferts.filter { !it.sortant && (it.type == TypeTrame.IMG || it.type == TypeTrame.IMG_CLAIR) && it.recus > 0 }
             val pourNette = entrants.lastOrNull { nette != null && it.k == nette.modeMax?.k }
             items(entrants.filter { it.id != pourNette?.id }.reversed(), key = { "t${it.id}" }) { t ->
                 Bulle(true) {
@@ -135,19 +135,44 @@ fun EcranConversation(n: Navigation, numero: String) {
                     if (i == 0 || jour(f.messages[i - 1].date) != jour(m.date)) Text(
                         jour(m.date), Modifier.fillMaxWidth().padding(bottom = 8.dp), style = Style.petit, color = couleurs.secondaire, textAlign = TextAlign.Center,
                     )
-                    BulleMessage(n, c, m, f.transferts.lastOrNull { it.idMessage == m.id }, pourNette.takeIf { nette?.id == m.id })
+                    BulleMessage(n, c, m, f.transferts.lastOrNull { it.idMessage == m.id }, pourNette.takeIf { nette?.id == m.id }, {
+                        if (corrige == null) brouillon = texte
+                        corrige = m.id
+                        texte = m.texte
+                    }) { aEffacer = m }
                 }
             }
         }
+        val aCorriger = corrige?.let { id -> f.messages.firstOrNull { it.id == id } }?.takeIf { app.moteur.peutCorriger(c, it) }
+        fun finir() {
+            corrige = null
+            texte = brouillon
+            brouillon = ""
+        }
+        val nb = when {
+            texte.isBlank() || aCorriger != null && texte.trim() == aCorriger.texte -> 0
+            else -> remember(texte, c, aCorriger) { if (aCorriger != null) app.moteur.nbSmsCorrection(c, aCorriger, texte.trim()) else app.moteur.nbSmsTexte(c, texte.trim()) }
+        }
         if (c.peutComposer) Saisie(
-            texte, { texte = it }, if (texte.isBlank()) 0 else remember(texte, c, sansReponse) { app.moteur.nbSmsTexte(c, texte.trim()) },
+            texte, { texte = it }, nb, aCorriger != null,
             { photo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            {
+                if (aCorriger != null) EnteteModification(
+                    if (app.moteur.parCorrection(c, aCorriger)) "${prenom(c.nom)} recevra un nouveau SMS qui commence par « Correction : »." else "Le nouveau texte remplacera l’ancien.", ::finir,
+                )
+            },
         ) {
             val t = texte.trim()
-            texte = ""
-            app.agir { moteur.envoyerTexte(numero, t) }
+            if (aCorriger != null) {
+                finir()
+                app.agir { moteur.corriger(aCorriger.id, t) }
+            } else {
+                texte = ""
+                app.agir { moteur.envoyerTexte(numero, t) }
+            }
         } else Spacer(Modifier.navigationBarsPadding())
     }
+    aEffacer?.let { m -> SupprimerMessage(c, m) { aEffacer = null } }
     if (supprimer) ConfirmerSuppression(c, { supprimer = false }) { n.accueil() }
 }
 
@@ -164,38 +189,101 @@ fun ConfirmerSuppression(c: Contact, fermer: () -> Unit, apres: () -> Unit) {
 
 /** Ce qu'il faut savoir ou régler avec ce contact. */
 @Composable
-private fun BandeauContact(c: Contact, sansReponse: Boolean) {
+private fun BandeauContact(c: Contact) {
     val app = application
     val qui = prenom(c.nom)
+    var detail by remember { mutableStateOf(false) }
     val relier: () -> Unit = { app.agir { moteur.relier(c.numero) } }
     when {
         c.cleChangee -> Bandeau(R.drawable.ic_circle_alert, "$qui a changé de téléphone ou réinstallé SewaChat. En cas de doute, appelez avant de continuer.") { BoutonBandeau("Continuer, 1 SMS", relier) }
         c.etat == EtatContact.SUSPENDU -> Bandeau(
             R.drawable.ic_circle_alert, "Les codes étaient différents. Vos messages pourraient être lus par quelqu’un d’autre.",
         ) { BoutonBandeau("Recommencer, 1 SMS", relier) }
-        c.etat == EtatContact.NOUVEAU -> Bandeau(R.drawable.ic_smartphone, "Le premier message coûte 1 SMS de plus, 3 au maximum, pour relier vos téléphones.")
-        c.etat == EtatContact.ATTENTE && c.dateCle < 0 -> Bandeau(R.drawable.ic_circle_alert, "Le SMS n’est pas parti. Vérifiez votre crédit.") { BoutonBandeau("Réessayer, 1 SMS", relier) }
-        sansReponse -> Bandeau(R.drawable.ic_circle_alert, "$qui n’a pas répondu. Vérifiez que son téléphone est allumé et que SewaChat y est installé.") {
-            BoutonBandeau("Réessayer, 1 SMS", relier)
+        !c.peutEcrire -> Bandeau(R.drawable.ic_message_square, "SMS ordinaires : certaines fonctions sont limitées.") {
+            BoutonLien("En savoir plus", Modifier.padding(start = 36.dp)) { detail = true }
         }
-        c.etat == EtatContact.ATTENTE -> Bandeau(R.drawable.ic_clock, "Vos messages partiront dès que le téléphone ${avec("de", qui)} aura répondu.")
     }
+    if (detail && !c.peutEcrire) AlertDialog(
+        { detail = false }, shape = RoundedCornerShape(Rayon.bulle), containerColor = couleurs.surface, titleContentColor = couleurs.texte, textContentColor = couleurs.secondaire,
+        title = { Text("Fonctions limitées", style = Style.titre) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("SewaChat n’a pas encore reçu de réponse du téléphone ${avec("de", qui)}. Vous pouvez écrire sans attendre.", style = Style.moyen)
+                Text("Vos textes partent en SMS ordinaires, sans chiffrement.", style = Style.moyen)
+                Text("Vos photos partent aussi, mais $qui ne les verra que si SewaChat est sur son téléphone.", style = Style.moyen)
+                Text("Vous ne saurez pas si un message est reçu, et vous ne pourrez pas l’effacer à distance.", style = Style.moyen)
+                Text("Tout s’active seul dès que son téléphone répond.", style = Style.moyen)
+            }
+        },
+        confirmButton = {
+            if (c.etat == EtatContact.ATTENTE) BoutonLien("Vérifier à nouveau, 1 SMS") {
+                detail = false
+                relier()
+            }
+        },
+        dismissButton = { BoutonLien("Fermer", couleur = couleurs.texte) { detail = false } },
+    )
+}
+
+@Composable
+private fun SupprimerMessage(c: Contact, m: Message, fermer: () -> Unit) {
+    val app = application
+    val pourTous = app.moteur.peutSupprimerPourTous(c, m)
+    val parti = !m.recu && !m.changement.supprime && m.etat != EtatMessage.ATTENTE && m.etat != EtatMessage.NON_ENVOYE && m.etat != EtatMessage.ANNULE
+    AlertDialog(
+        fermer, shape = RoundedCornerShape(Rayon.bulle), containerColor = couleurs.surface, titleContentColor = couleurs.texte, textContentColor = couleurs.secondaire,
+        title = { Text("Supprimer le message", style = Style.titre) },
+        text = {
+            Text(
+                when {
+                    pourTous -> "« Pour tous » l’efface aussi du téléphone ${avec("de", prenom(c.nom))}."
+                    parti && m.ordinaire -> "Il sera effacé de ce téléphone. ${prenom(c.nom)} le gardera : un SMS ordinaire ne peut pas être effacé à distance."
+                    parti -> "Il sera effacé de ce téléphone. ${prenom(c.nom)} le gardera."
+                    else -> "Il sera effacé de ce téléphone."
+                },
+                style = Style.normal,
+            )
+        },
+        confirmButton = {
+            Column(horizontalAlignment = Alignment.End) {
+                if (pourTous) BoutonLien("Supprimer pour tous, ${sms(app.moteur.nbSmsSuppression(c))}", couleur = couleurs.erreur) {
+                    fermer()
+                    app.agir { moteur.supprimerPourTous(m.id) }
+                }
+                BoutonLien(if (pourTous) "Supprimer pour moi" else "Supprimer", couleur = couleurs.erreur) {
+                    fermer()
+                    app.agir { moteur.supprimerMessage(m.id) }
+                }
+                BoutonLien("Garder", couleur = couleurs.texte, action = fermer)
+            }
+        },
+    )
+}
+
+@Composable
+private fun EnteteModification(detail: String, fermer: () -> Unit) = Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.weight(1f)) {
+        Text("Modifier le message", style = Style.moyenFort, color = couleurs.texte)
+        Text(detail, style = Style.petit, color = couleurs.secondaire)
+    }
+    BoutonIcone(R.drawable.ic_x, "Abandonner la modification", action = fermer)
 }
 
 @Composable
 private fun BoutonBandeau(texte: String, action: () -> Unit) = BoutonPrincipal(texte, Modifier.padding(start = 16.dp, bottom = 12.dp), action = action)
 
 @Composable
-private fun Saisie(texte: String, changer: (String) -> Unit, nb: Int, photo: () -> Unit, envoyer: () -> Unit) {
+private fun Saisie(texte: String, changer: (String) -> Unit, nb: Int, modification: Boolean, photo: () -> Unit, entete: @Composable () -> Unit, envoyer: () -> Unit) {
     Column(Modifier.background(couleurs.surface)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(couleurs.bordure))
+        entete()
         Row(Modifier.navigationBarsPadding().imePadding().padding(start = 4.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.Top) {
-            BoutonIcone(R.drawable.ic_image, "Joindre une photo", action = photo)
+            if (modification) Spacer(Modifier.width(8.dp)) else BoutonIcone(R.drawable.ic_image, "Joindre une photo", action = photo)
             Champ(texte, "Message", Modifier.weight(1f).padding(horizontal = 4.dp), lignes = 5, clavier = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)) {
                 if (it.toByteArray().size <= 2000) changer(it)
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                BoutonIcone(R.drawable.ic_send_horizontal, "Envoyer", actif = nb > 0, plein = nb > 0, action = envoyer)
+                BoutonIcone(R.drawable.ic_send_horizontal, if (modification) "Envoyer la modification" else "Envoyer", actif = nb > 0, plein = nb > 0, action = envoyer)
                 if (nb > 0) Text(sms(nb), style = Style.petit, color = couleurs.secondaire)
             }
         }
@@ -203,13 +291,15 @@ private fun Saisie(texte: String, changer: (String) -> Unit, nb: Int, photo: () 
 }
 
 @Composable
-private fun Bulle(recu: Boolean, image: Boolean = false, contenu: @Composable ColumnScope.() -> Unit) {
+private fun Bulle(recu: Boolean, image: Boolean = false, options: (() -> Unit)? = null, menu: @Composable () -> Unit = {}, contenu: @Composable ColumnScope.() -> Unit) {
     val c = couleurs
     val forme = RoundedCornerShape(Rayon.bulle)
     Box(Modifier.fillMaxWidth(), if (recu) Alignment.CenterStart else Alignment.CenterEnd) {
+        Box { menu() }
         Column(
             (if (image) Modifier.width(264.dp) else Modifier.widthIn(max = 280.dp)).clip(forme)
                 .then(if (recu) Modifier.background(c.surface).border(1.dp, c.bordure, forme) else Modifier.background(c.envoye))
+                .then(if (options != null) Modifier.combinedClickable(onLongClickLabel = "Options du message", onLongClick = options, onClick = {}) else Modifier)
                 .padding(if (image) PaddingValues(4.dp) else PaddingValues(horizontal = 12.dp, vertical = 8.dp)),
             content = contenu,
         )
@@ -217,19 +307,44 @@ private fun Bulle(recu: Boolean, image: Boolean = false, contenu: @Composable Co
 }
 
 @Composable
-private fun BulleMessage(n: Navigation, c: Contact, m: Message, envoi: Transfert?, arrivee: Transfert?) {
+private fun BulleMessage(n: Navigation, c: Contact, m: Message, envoi: Transfert?, arrivee: Transfert?, corriger: () -> Unit, supprimer: () -> Unit) {
     val app = application
+    val presse = LocalClipboardManager.current
+    var menu by remember { mutableStateOf(false) }
     val reseauDisponible = app.pompe.reseau.collectAsStateWithLifecycle().value == sewachat.app.Reseau.DISPONIBLE
-    Bulle(m.recu, m.genre == Genre.IMAGE) {
+    Bulle(m.recu, m.genre == Genre.IMAGE, { menu = true }, {
+        DropdownMenu(menu, { menu = false }, containerColor = couleurs.surface) {
+            @Composable fun Choix(nom: String, couleur: androidx.compose.ui.graphics.Color = couleurs.texte, action: () -> Unit) =
+                DropdownMenuItem({ Text(nom, style = Style.normal, color = couleur) }, {
+                    menu = false
+                    action()
+                })
+            if (m.genre == Genre.TEXTE && !m.changement.supprime) Choix("Copier") { presse.setText(AnnotatedString(m.texte)) }
+            if (app.moteur.peutCorriger(c, m)) Choix("Modifier", action = corriger)
+            if (!m.recu && c.peutComposer && !m.changement.supprime && (m.etat == EtatMessage.NON_CONFIRME || m.etat == EtatMessage.NON_ENVOYE || m.etat == EtatMessage.ANNULE))
+                Choix("Renvoyer") { app.agir { moteur.renvoyer(m.id) } }
+            Choix("Supprimer", couleurs.erreur, supprimer)
+        }
+    }) {
         val marge = if (m.genre == Genre.IMAGE) Modifier.padding(horizontal = 8.dp) else Modifier
+        if (m.changement.supprime) {
+            Text("Message supprimé", style = Style.normal, color = couleurs.secondaire)
+            if (m.changement == Changement.SUPPR_ECHEC) {
+                Text("${prenom(c.nom)} le voit encore : le SMS n’est pas parti.", style = Style.petit, color = couleurs.erreur)
+                if (app.moteur.peutSupprimerPourTous(c, m)) BoutonLien("Réessayer, ${sms(app.moteur.nbSmsSuppression(c))}", icone = R.drawable.ic_refresh_cw) { app.agir { moteur.supprimerPourTous(m.id) } }
+            }
+            Text(heure(m.date), Modifier.align(Alignment.End).padding(top = 4.dp), style = Style.petit, color = couleurs.secondaire)
+            return@Bulle
+        }
         if (m.genre == Genre.TEXTE) Text(m.texte, style = Style.normal, color = couleurs.texte)
         else {
-            Vignette(m) { n.aller(Ecran.PleinEcran(m.id)) }
+            Vignette(m, { menu = true }) { n.aller(Ecran.PleinEcran(m.id)) }
             if (m.recu) VersionNette(c, m, arrivee)
         }
         if (!m.recu && envoi != null && envoi.etat == EtatTransfert.A_PREPARER) Text("Préparation de la version nette", marge.padding(top = 8.dp), style = Style.moyen, color = couleurs.texte)
         // Un texte d'un seul SMS n'a pas besoin de barre.
-        if (!m.recu && envoi != null && envoi.etat == EtatTransfert.ENVOI && envoi.objectif > 1) {
+        val suivi = !m.recu && envoi != null && !envoi.ordinaire && (!envoi.reponse || m.genre == Genre.IMAGE)
+        if (suivi && envoi != null && envoi.etat == EtatTransfert.ENVOI && envoi.objectif > 1) {
             Row(marge.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     (if (envoi.reponse) "Version nette, " else "") + "${envoi.prochain} SMS sur ${envoi.objectif}", Modifier.weight(1f), style = Style.moyen, color = couleurs.texte,
@@ -241,24 +356,33 @@ private fun BulleMessage(n: Navigation, c: Contact, m: Message, envoi: Transfert
         }
         Row(marge.align(Alignment.End).padding(top = 4.dp, bottom = if (m.genre == Genre.IMAGE) 4.dp else 0.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Text(heure(m.date), style = Style.petit, color = couleurs.secondaire)
-            if (!m.recu) EtatEnvoi(m)
+            // Une fois les téléphones reliés, ce qui n'est pas chiffré doit se voir.
+            if (m.clair && c.peutEcrire) Text(if (m.genre == Genre.TEXTE) "SMS ordinaire" else "Non chiffrée", style = Style.petit, color = couleurs.secondaire)
+            if (m.changement == Changement.MODIFIE) Text("Modifié", style = Style.petit, color = couleurs.secondaire)
+            if (m.changement == Changement.MODIF_EN_COURS) Text("Modification", style = Style.petit, color = couleurs.secondaire)
+            if (!m.recu) EtatEnvoi(m, envoi)
         }
-        if (!m.recu && c.peutComposer && (m.etat == EtatMessage.NON_CONFIRME || m.etat == EtatMessage.NON_ENVOYE))
+        if (m.changement == Changement.MODIF_ECHEC) {
+            Text("Modification non envoyée", marge, style = Style.petit, color = couleurs.erreur)
+            if (app.moteur.peutCorriger(c, m)) BoutonLien("Réessayer, ${sms(app.moteur.nbSmsCorrection(c, m, m.texte))}", icone = R.drawable.ic_refresh_cw) { app.agir { moteur.corriger(m.id, m.texte) } }
+        }
+        if (m.etat == EtatMessage.NON_ENVOYE && c.peutComposer)
             BoutonLien("Renvoyer", icone = R.drawable.ic_refresh_cw) { app.agir { moteur.renvoyer(m.id) } }
-        if (!m.recu && m.etat == EtatMessage.ATTENTE && (envoi == null || envoi.objectif == 1 && !reseauDisponible)) BoutonLien("Annuler") { app.agir { moteur.annuler(m.id) } }
-        if (m.etat == EtatMessage.NON_ENVOYE) Text("Vérifiez votre crédit SMS.", marge, style = Style.petit, color = couleurs.secondaire)
+        if (!m.recu && m.etat == EtatMessage.ATTENTE && (envoi == null || (envoi.objectif == 1 || envoi.ordinaire) && !reseauDisponible)) BoutonLien("Annuler") { app.agir { moteur.annuler(m.id) } }
+        if (m.etat == EtatMessage.NON_ENVOYE) Text("Si l’échec se répète, vérifiez votre crédit SMS.", marge, style = Style.petit, color = couleurs.secondaire)
     }
 }
 
 @Composable
-private fun EtatEnvoi(m: Message) {
+private fun EtatEnvoi(m: Message, envoi: Transfert?) {
     val c = couleurs
     val absent = application.pompe.reseau.collectAsStateWithLifecycle().value != sewachat.app.Reseau.DISPONIBLE
     when (m.etat) {
         EtatMessage.ATTENTE -> Etat(R.drawable.ic_clock, if (absent) "En attente du réseau" else "En attente")
-        EtatMessage.EN_COURS -> Etat(R.drawable.ic_clock, "Envoi")
+        // Tout est parti : la réponse de l'autre téléphone n'est pas indispensable.
+        EtatMessage.EN_COURS -> if (envoi?.etat == EtatTransfert.ENVOI && !envoi.reponse) Etat(R.drawable.ic_clock, "Envoi") else Etat(R.drawable.ic_check, "Envoyé")
         EtatMessage.RECU -> Etat(R.drawable.ic_check_check, "Reçu")
-        EtatMessage.NON_CONFIRME -> Etat(R.drawable.ic_circle_alert, "Non confirmé", c.erreur)
+        EtatMessage.ENVOYE, EtatMessage.NON_CONFIRME -> Etat(R.drawable.ic_check, "Envoyé")
         EtatMessage.NON_ENVOYE -> Etat(R.drawable.ic_circle_alert, "Non envoyé", c.erreur)
         EtatMessage.ANNULE -> Etat(R.drawable.ic_x, "Annulé")
         EtatMessage.ARRIVE -> Unit
@@ -317,10 +441,10 @@ fun image(nom: String?): Bitmap? {
 }
 
 @Composable
-private fun Vignette(m: Message, ouvrir: () -> Unit) {
+private fun Vignette(m: Message, options: () -> Unit, ouvrir: () -> Unit) {
     val b = image(m.image)
     val forme = RoundedCornerShape(Rayon.champ)
-    Box(Modifier.fillMaxWidth().aspectRatio(if (b == null) 1.5f else (b.width.toFloat() / b.height).coerceIn(0.8f, 1.9f)).clip(forme).background(couleurs.envoye).clickable(onClickLabel = "Agrandir", onClick = ouvrir)) {
+    Box(Modifier.fillMaxWidth().aspectRatio(if (b == null) 1.5f else (b.width.toFloat() / b.height).coerceIn(0.8f, 1.9f)).clip(forme).background(couleurs.envoye).combinedClickable(onClickLabel = "Agrandir", onLongClickLabel = "Options du message", onLongClick = options, onClick = ouvrir)) {
         if (b != null) Image(b.asImageBitmap(), if (m.recu) "Photo reçue" else "Photo envoyée", Modifier.fillMaxSize(), contentScale = ContentScale.Crop, filterQuality = FilterQuality.High)
         if (m.recu && m.mode == Mode.APERCU) Text(
             "Aperçu", Modifier.padding(8.dp).background(couleurs.surface, forme).padding(horizontal = 8.dp, vertical = 2.dp),

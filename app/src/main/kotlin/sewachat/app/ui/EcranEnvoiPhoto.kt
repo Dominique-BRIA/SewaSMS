@@ -57,6 +57,7 @@ fun EcranEnvoiPhoto(n: Navigation, numero: String, uri: Uri) {
     var nette by rememberSaveable { mutableStateOf(choix.nette) }
     var photo by remember(uri) { mutableStateOf<Bitmap?>(null) }
     var erreur by remember(uri) { mutableStateOf<String?>(null) }
+    var avertir by remember { mutableStateOf(false) }
     val pretes = remember(uri) { mutableStateMapOf<Mode, Prete>() }
     val c = contact
 
@@ -109,11 +110,9 @@ fun EcranEnvoiPhoto(n: Navigation, numero: String, uri: Uri) {
                 "Autoriser la version nette", "$qui pourra la demander pendant 7 jours : ${sms(app.moteur.nbSmsImage(c, Mode.NORMALE) - app.moteur.premierContact(c))} de plus", nette, Modifier.padding(top = 4.dp),
             ) { nette = it }
         }
-        BoutonPrincipal(
-            "Envoyer ${sms(app.moteur.nbSmsImage(c, mode))}", Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp), R.drawable.ic_send_horizontal, actif = prete != null && c.peutComposer,
-        ) {
-            val p = photo ?: return@BoutonPrincipal
-            val o = prete ?: return@BoutonPrincipal
+        fun envoyer() {
+            val p = photo ?: return
+            val o = prete ?: return
             val m = mode
             val max = if (nette && m == Mode.APERCU) Mode.NORMALE else null
             app.agir {
@@ -122,6 +121,14 @@ fun EcranEnvoiPhoto(n: Navigation, numero: String, uri: Uri) {
             }
             n.retour()
         }
+        val cout = sms(app.moteur.nbSmsImage(c, mode))
+        BoutonPrincipal(
+            "Envoyer $cout", Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp), R.drawable.ic_send_horizontal, actif = prete != null && c.peutComposer,
+        ) { if (c.peutEcrire) envoyer() else avertir = true }
+        if (avertir) Confirmation(
+            "Envoyer la photo", "$qui ne verra cette photo que si SewaChat est installé sur son téléphone. Elle part sans chiffrement.",
+            "Envoyer quand même, $cout", "Annuler", { avertir = false }, efface = false,
+        ) { envoyer() }
     }
 }
 

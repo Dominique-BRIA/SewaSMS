@@ -10,7 +10,8 @@ enum class Mode(val k: Int) {
 
 /**
  * NOUVEAU : aucun échange encore. ATTENTE : notre clé est partie, l'autre téléphone n'a pas répondu.
- * Les téléphones se relient seuls au premier message : l'utilisateur n'a rien à accepter.
+ * Dans ces deux états, rien n'est bloqué : les textes partent en SMS ordinaires et les photos sans chiffrement.
+ * Les téléphones se relient seuls dès que l'autre répond.
  */
 enum class EtatContact { NOUVEAU, ATTENTE, NON_VERIFIE, VERIFIE, SUSPENDU }
 
@@ -18,7 +19,7 @@ data class Contact(
     val numero: String,
     val nom: String,
     val etat: EtatContact,
-    /** Dernier envoi de notre clé. 0 : en cours d'envoi. -1 : refusé par le réseau. */
+    /** Dernier envoi de notre clé. 0 : en cours d'envoi. -1 : refusé par le réseau, elle repartira avec le prochain message. */
     val dateCle: Long = 0,
     val nbCles: Int = 0,
     val clePublique: ByteArray? = null,
@@ -43,7 +44,16 @@ data class Contact(
 
 enum class Genre { TEXTE, IMAGE }
 
-enum class EtatMessage { ATTENTE, EN_COURS, RECU, NON_CONFIRME, NON_ENVOYE, ANNULE, ARRIVE }
+/** ENVOYE : SMS ordinaire confié au réseau. NON_CONFIRME : tout est parti, l'autre téléphone n'a pas accusé réception. */
+enum class EtatMessage { ATTENTE, EN_COURS, RECU, NON_CONFIRME, NON_ENVOYE, ANNULE, ARRIVE, ENVOYE }
+
+/** Ce qui est arrivé à un message après son envoi. */
+enum class Changement {
+    AUCUN, MODIF_EN_COURS, MODIFIE, MODIF_ECHEC, SUPPR_EN_COURS, SUPPRIME, SUPPR_ECHEC;
+
+    val supprime get() = this >= SUPPR_EN_COURS
+    val echec get() = this == MODIF_ECHEC || this == SUPPR_ECHEC
+}
 
 enum class EtatNette { AUCUNE, DEMANDEE, OBTENUE, INDISPONIBLE }
 
@@ -64,7 +74,13 @@ data class Message(
     val compteur: Long = 0,
     val date: Long,
     val lu: Boolean = true,
-)
+    /** Échangé sans chiffrement. */
+    val clair: Boolean = false,
+    val changement: Changement = Changement.AUCUN,
+) {
+    /** Un SMS ordinaire : une fois reçu, il ne peut plus être modifié ni effacé à distance. */
+    val ordinaire get() = clair && genre == Genre.TEXTE
+}
 
 enum class EtatTransfert { A_PREPARER, ENVOI, ATTENTE, TERMINE, NON_CONFIRME, ECHEC, ANNULE, RECEPTION }
 
@@ -94,6 +110,9 @@ data class Transfert(
     val date: Long,
     val derniereActivite: Long = date,
 ) {
+    /** Un SMS ordinaire : [bloc] contient son texte. */
+    val ordinaire get() = k == 0
+    val clair get() = ordinaire || type == TypeTrame.IMG_CLAIR
     val actif get() = etat == EtatTransfert.A_PREPARER || etat == EtatTransfert.ENVOI ||
         etat == EtatTransfert.ATTENTE || etat == EtatTransfert.RECEPTION
 }
@@ -207,6 +226,9 @@ interface Stockage {
     fun ajouter(m: Message): Long
     fun modifier(m: Message)
     fun supprimerMessages(numero: String)
+    fun supprimerMessage(id: Long)
+    /** Efface les fichiers de la photo, sans toucher au message. */
+    fun effacerImage(m: Message)
 
     fun transfert(id: Long): Transfert?
     fun transfert(numero: String, sortant: Boolean, compteur: Long): Transfert?
@@ -252,6 +274,8 @@ class SmsSortant internal constructor(
     internal val controle: Long? = null,
     internal val transfert: Long? = null,
     internal val mesure: Long? = null,
+    /** Un SMS ordinaire : [octets] est vide. */
+    val texte: String? = null,
 )
 
 enum class Issue { ENVOYE, PAS_DE_RESEAU, REFUSE }

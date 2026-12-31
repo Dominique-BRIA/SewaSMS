@@ -15,6 +15,11 @@ class Moteur(
 ) {
     private val liens = HashMap<String, Pair<ByteArray, Lien?>>()
 
+    private class Ordinaire(val numero: String, val texte: String, val date: Long)
+
+    /** Les SMS ordinaires d'inconnus, gardés quelques minutes : l'expéditeur se présente parfois juste après. */
+    private val inconnus = ArrayDeque<Ordinaire>()
+
     // ------------------------------------------------------------------ Contacts
 
     /** Prépare une conversation. Rien n'est envoyé avant le premier message. */
@@ -22,24 +27,33 @@ class Moteur(
         if (s.contact(numero) == null) s.enregistrer(Contact(numero, nom, EtatContact.NOUVEAU))
     }
 
-    /** Relance l'échange des clés, ou accepte la nouvelle clé d'un contact vérifié. */
+    /** Présente de nouveau ce téléphone à l'autre, ou accepte la nouvelle clé d'un contact vérifié. */
     fun relier(numero: String) = agir {
         val c = s.contact(numero) ?: return@agir
         val cle = c.cleEnAttente
         if (cle != null) {
             lierEtRepondre(c, cle, c.compteurEnAttente, c.transport)
             expedierEnAttente(numero)
-        } else if (!c.peutEcrire) envoyerPremiereCle(c, if (c.clePublique == null) Transport.BINAIRE else c.transport)
+        } else if (!c.peutEcrire) presenter(c)
     }
 
-    private fun envoyerPremiereCle(c: Contact, t: Transport) {
-        s.enregistrer(c.copy(etat = EtatContact.ATTENTE, nbCles = 1, dateCle = 0, transport = t, cleEnAttente = null))
-        envoyerCle(c, t, 0)
+    /** Envoie notre clé. Chaque nouvel essai passe par le mode d'envoi suivant, au cas où l'opérateur en bloque un. */
+    private fun presenter(c: Contact) {
+        s.enregistrer(c.copy(etat = EtatContact.ATTENTE, nbCles = c.nbCles + 1, dateCle = 0, cleEnAttente = null))
+        envoyerCle(c, if (c.clePublique != null) c.transport else Transport.entries[c.nbCles % Transport.entries.size], 0)
+    }
+
+    /** L'autre téléphone n'a jamais eu notre réponse, faute de crédit : elle repart avec ce message. */
+    private fun rappelerCle(c: Contact) {
+        if (!c.peutEcrire || c.dateCle >= 0) return
+        s.enregistrer(c.copy(dateCle = 0))
+        envoyerCle(c, c.transport, 1)
     }
 
     /** Adopte la clé reçue, renvoie la nôtre et envoie les messages qui attendaient. */
     private fun lierEtRepondre(c: Contact, cle: ByteArray, compteur: Long, transport: Transport) {
-        val n = lierSansRepondre(c, cle, compteur, transport)
+        val n = lierSansRepondre(c, cle, compteur, transport).copy(dateCle = 0)
+        s.enregistrer(n)
         envoyerCle(n, transport, 1)
     }
 
@@ -48,7 +62,7 @@ class Moteur(
         val etat = if (connue && c.peutEcrire) c.etat else EtatContact.NON_VERIFIE
         if (!connue) oublierTransferts(c)
         val n = c.copy(
-            etat = etat, clePublique = cle, cleEnAttente = null, dateLiaison = horloge(), transport = transport,
+            etat = etat, clePublique = cle, cleEnAttente = null, dateCle = horloge(), dateLiaison = horloge(), transport = transport,
             compteurReception = if (connue) c.compteurReception else compteur, moitieCode = if (connue) c.moitieCode else null,
         )
         s.enregistrer(n)
@@ -57,8 +71,10 @@ class Moteur(
 
     /** Les envois en cours étaient chiffrés pour l'ancienne clé : leurs messages repartiront avec la nouvelle. */
     private fun oublierTransferts(c: Contact) {
+        // Sans ancienne clé, rien n'était chiffré : les envois en cours continuent.
+        if (c.clePublique == null) return
         for (t in s.transfertsDuContact(c.numero)) {
-            if (t.actif && t.sortant && !t.reponse) t.idMessage?.let { etatMessage(it, EtatMessage.ATTENTE) }
+            if (t.actif && t.sortant && !t.reponse) t.idMessage?.let { etatMessage(it, if (t.clair && t.prochain > 0) EtatMessage.NON_CONFIRME else EtatMessage.ATTENTE) }
             s.effacerFragments(t.id)
         }
         s.supprimerTransferts(c.numero)
@@ -66,7 +82,7 @@ class Moteur(
 
     private fun enAttenteDeLiaison(numero: String) = s.messages(numero).filter { !it.recu && it.etat == EtatMessage.ATTENTE && s.transfertsDuMessage(it.id).isEmpty() }
 
-    /** Les messages écrits avant que les téléphones soient reliés. */
+    /** Les messages écrits avant que l'utilisateur accepte la nouvelle clé d'un contact vérifié. */
     private fun expedierEnAttente(numero: String) {
         val c = s.contact(numero)?.takeIf { it.pret } ?: return
         for (m in enAttenteDeLiaison(numero)) expedierMessage(c, m)
@@ -95,12 +111,94 @@ class Moteur(
 
     /** Efface les messages. Le contact et ses compteurs restent : un compteur ne doit jamais resservir. */
     fun supprimerConversation(numero: String) = agir {
-        for (t in s.transfertsDuContact(numero)) {
-            if (t.actif && t.sortant) abandonner(t)
-            else if (t.actif) s.modifier(t.copy(etat = EtatTransfert.ANNULE))
+        for (t in s.transfertsDuContact(numero)) if (t.actif) {
+            if (t.sortant) arreter(t) else s.modifier(t.copy(etat = EtatTransfert.ANNULE))
             s.effacerFragments(t.id)
         }
         s.supprimerMessages(numero)
+    }
+
+    /** Efface un message de ce téléphone seulement. S'il n'était pas entièrement parti, son envoi s'arrête. */
+    fun supprimerMessage(id: Long) = agir {
+        val m = s.message(id) ?: return@agir
+        // Une suppression pour tous continue, même si l'utilisateur efface aussi sa trace ici.
+        if (!m.changement.supprime) s.transfertsDuMessage(id).forEach { if (it.sortant) arreter(it) }
+        s.supprimerMessage(id)
+    }
+
+    /** Un envoi terminé reste disponible : l'autre téléphone peut encore demander un SMS perdu. */
+    private fun arreter(t: Transfert) {
+        if (t.etat == EtatTransfert.ENVOI || t.etat == EtatTransfert.A_PREPARER) abandonner(t)
+    }
+
+    /** L'autre téléphone doit avoir SewaChat, et avoir reçu ce message par SewaChat. */
+    fun peutSupprimerPourTous(c: Contact, m: Message) = !m.recu && c.pret && !m.ordinaire &&
+        (!m.changement.supprime || m.changement.echec) && m.etat in listOf(EtatMessage.EN_COURS, EtatMessage.RECU, EtatMessage.NON_CONFIRME)
+
+    fun nbSmsSuppression(c: Contact) = 1 + Parite.optimale(1, c.tauxPerte) + premierContact(c)
+
+    /** Efface un message sur les deux téléphones. Il reste ici une mention « Message supprimé ». */
+    fun supprimerPourTous(id: Long) = agir {
+        val m = s.message(id) ?: return@agir
+        val c = s.contact(m.numero) ?: return@agir
+        if (!peutSupprimerPourTous(c, m)) return@agir
+        s.transfertsDuMessage(id).forEach { arreter(it) }
+        s.effacerImage(m)
+        s.modifier(vide(m).copy(changement = Changement.SUPPR_EN_COURS))
+        rappelerCle(c)
+        expedier(c, id, TypeTrame.TXT, FORMAT_SUPPRESSION, reference(m), 1, reponse = true)
+    }
+
+    private fun vide(m: Message) = m.copy(genre = Genre.TEXTE, texte = "", image = null, mode = null, modeMax = null, nette = EtatNette.AUCUNE, clair = false)
+
+    private fun reference(m: Message) = byteArrayOf((m.compteur shr 8).toByte(), m.compteur.toByte())
+
+    fun peutCorriger(c: Contact, m: Message) =
+        !m.recu && m.genre == Genre.TEXTE && !m.changement.supprime && c.peutComposer && !c.cleChangee
+
+    private fun parti(m: Message) = m.etat !in listOf(EtatMessage.ATTENTE, EtatMessage.NON_ENVOYE, EtatMessage.ANNULE)
+
+    /** Vrai si l'autre personne recevra un nouveau message « Correction : », faute de pouvoir changer le premier. */
+    fun parCorrection(c: Contact, m: Message) = parti(m) && (!c.peutEcrire || m.ordinaire)
+
+    fun nbSmsCorrection(c: Contact, m: Message, texte: String) = when {
+        !parti(m) -> nbSmsTexte(c, texte)
+        parCorrection(c, m) -> nbSmsTexte(c, CORRECTION + texte)
+        else -> fragments(c, texte.toByteArray().size + 2).let { it + Parite.optimale(it, c.tauxPerte) } + premierContact(c)
+    }
+
+    /** Change un texte déjà écrit. S'il n'est pas encore parti, seul le nouveau texte part. */
+    fun corriger(id: Long, texte: String) = agir {
+        val m = s.message(id) ?: return@agir
+        val c = s.contact(m.numero) ?: return@agir
+        if (!peutCorriger(c, m) || texte.isBlank() || fragments(c, (CORRECTION + texte).toByteArray().size) > Mode.DETAILLEE.k) return@agir
+        if (!parti(m)) {
+            s.transfertsDuMessage(id).forEach { arreter(it) }
+            s.modifier(m.copy(texte = texte, etat = EtatMessage.ATTENTE))
+            envoyer(c, id)
+            return@agir
+        }
+        // Une modification pas encore partie est remplacée par celle-ci.
+        s.transfertsDuMessage(id).forEach { if (it.reponse) arreter(it) }
+        s.modifier(m.copy(texte = texte, changement = Changement.MODIF_EN_COURS))
+        val correction = (CORRECTION + texte).toByteArray()
+        if (!c.peutEcrire) {
+            if (c.dateCle < 0) presenter(c)
+            return@agir expedierOrdinaire(c, id, CORRECTION + texte, reponse = true)
+        }
+        rappelerCle(c)
+        if (m.ordinaire) expedier(c, id, TypeTrame.TXT, FORMAT_TEXTE, correction, fragments(c, correction.size), reponse = true)
+        else (reference(m) + texte.toByteArray()).let { expedier(c, id, TypeTrame.TXT, FORMAT_MODIFICATION, it, fragments(c, it.size), reponse = true) }
+    }
+
+    private fun suivreChangement(t: Transfert, envoye: Boolean) {
+        val m = t.idMessage?.let { s.message(it) } ?: return
+        val n = when (m.changement) {
+            Changement.MODIF_EN_COURS -> if (envoye) Changement.MODIFIE else Changement.MODIF_ECHEC
+            Changement.SUPPR_EN_COURS -> if (envoye) Changement.SUPPRIME else Changement.SUPPR_ECHEC
+            else -> return
+        }
+        s.modifier(m.copy(changement = n))
     }
 
     fun marquerLus(numero: String) = agir(signaler = false) {
@@ -136,14 +234,17 @@ class Moteur(
             c.peutEcrire && horloge() - c.dateLiaison < 30 * SECONDE -> return
             else -> lierEtRepondre(c, cle, compteur, transport)
         }
+        inconnus.filter { it.numero == numero && horloge() - it.date < 10 * MINUTE }.forEach { ajouterOrdinaire(numero, it.texte, it.date) }
+        inconnus.removeAll { it.numero == numero }
         expedierEnAttente(numero)
     }
 
-    /** Un message chiffré vient d'un numéro sans clé connue, par exemple après une réinstallation : on lui envoie la nôtre, une fois. */
+    /** L'autre téléphone a SewaChat, mais nous n'avons pas sa clé : on lui envoie la nôtre, il répondra par la sienne. */
     private fun demanderCle(numero: String, transport: Transport, nom: String) {
         val c = s.contact(numero) ?: Contact(numero, nom, EtatContact.NOUVEAU)
-        if (c.etat != EtatContact.NOUVEAU) return
-        s.enregistrer(c.copy(etat = EtatContact.ATTENTE, nbCles = ESSAIS_CLE, dateCle = 0, transport = transport))
+        val permis = c.etat == EtatContact.NOUVEAU || c.etat == EtatContact.ATTENTE && c.dateCle != 0L && horloge() - c.dateCle > 2 * MINUTE
+        if (!permis) return
+        s.enregistrer(c.copy(etat = EtatContact.ATTENTE, nbCles = c.nbCles + 1, dateCle = 0, transport = transport))
         envoyerCle(c, transport, 0)
     }
 
@@ -156,29 +257,24 @@ class Moteur(
     // ------------------------------------------------------------------ Messages
 
     fun nbSmsTexte(c: Contact, texte: String): Int {
-        val k = fragmentsTexte(c, texte)
-        return k + Parite.optimale(k, c.tauxPerte) + premierContact(c)
+        val k = fragments(c, texte.toByteArray().size)
+        return (if (c.peutEcrire) k + Parite.optimale(k, c.tauxPerte) else SmsOrdinaire.nombre(texte)) + premierContact(c)
     }
 
-    /** Le premier message envoie aussi notre clé : 1 SMS de plus. De même si l'autre téléphone n'a jamais répondu. */
-    fun premierContact(c: Contact) = if (aRelier(c)) 1 else 0
-
-    fun sansReponse(c: Contact) =
-        c.etat == EtatContact.ATTENTE && (c.dateCle < 0 || c.nbCles >= ESSAIS_CLE && c.dateCle > 0 && horloge() - c.dateCle >= DELAI_CLE)
-
-    private fun aRelier(c: Contact) = c.etat == EtatContact.NOUVEAU || sansReponse(c)
+    /** Le premier message envoie aussi notre clé : 1 SMS de plus. De même si le réseau l'avait refusée. */
+    fun premierContact(c: Contact) = if (c.etat == EtatContact.NOUVEAU || c.dateCle < 0) 1 else 0
 
     fun nbSmsImage(c: Contact, mode: Mode) = mode.k + Parite.optimale(mode.k, c.tauxPerte) + premierContact(c)
 
-    private fun fragmentsTexte(c: Contact, texte: String) =
-        (texte.toByteArray().size + SURCOUT + c.transport.capacite - 1) / c.transport.capacite
+    private fun fragments(c: Contact, taille: Int) =
+        (taille + SURCOUT + c.transport.capacite - 1) / c.transport.capacite
 
     fun envoyerTexte(numero: String, texte: String): Long? = agir {
         val c = s.contact(numero)?.takeIf { it.peutComposer } ?: return@agir null
-        val k = fragmentsTexte(c, texte)
+        val k = fragments(c, texte.toByteArray().size)
         if (texte.isBlank() || k > Mode.DETAILLEE.k) return@agir null
         val id = s.ajouter(Message(numero = numero, recu = false, genre = Genre.TEXTE, texte = texte, etat = EtatMessage.ATTENTE, date = horloge()))
-        expedierOuRelier(c, id)
+        envoyer(c, id)
         id
     }
 
@@ -189,19 +285,24 @@ class Moteur(
         val id = s.ajouter(
             Message(numero = numero, recu = false, genre = Genre.IMAGE, image = s.ecrireImage(octets), mode = mode, modeMax = max, etat = EtatMessage.ATTENTE, date = horloge()),
         )
-        expedierOuRelier(c, id)
+        envoyer(c, id)
         id
     }
 
-    private fun expedierOuRelier(c: Contact, idMessage: Long) {
-        if (aRelier(c)) envoyerPremiereCle(c, Transport.BINAIRE)
-        else if (c.pret) s.message(idMessage)?.let { expedierMessage(c, it) }
+    /** Rien n'attend l'autre téléphone, sauf si un contact vérifié a changé de clé : l'utilisateur décide alors. */
+    private fun envoyer(c: Contact, idMessage: Long) {
+        if (c.cleChangee) return
+        if (!c.peutEcrire && (c.etat == EtatContact.NOUVEAU || c.dateCle < 0)) presenter(c) else rappelerCle(c)
+        s.message(idMessage)?.let { expedierMessage(c, it) }
     }
 
-    private fun expedierMessage(c: Contact, m: Message) {
+    private fun expedierMessage(c: Contact, m0: Message) {
+        val m = m0.copy(clair = !c.peutEcrire)
+        s.modifier(m)
         if (m.genre == Genre.TEXTE) {
+            if (m.clair) return expedierOrdinaire(c, m.id, m.texte)
             // Avec un mode d'envoi moins dense que prévu, un texte très long peut ne plus tenir.
-            val k = fragmentsTexte(c, m.texte)
+            val k = fragments(c, m.texte.toByteArray().size)
             if (k > Mode.DETAILLEE.k) etatMessage(m.id, EtatMessage.NON_ENVOYE)
             else expedier(c, m.id, TypeTrame.TXT, FORMAT_TEXTE, m.texte.toByteArray(), k)
             return
@@ -211,7 +312,16 @@ class Moteur(
         // Une image préparée pour un autre transport peut ne plus tenir : un fragment de plus suffit alors.
         val k = maxOf(mode.k, (octets.size + SURCOUT + c.transport.capacite - 1) / c.transport.capacite)
         val format = if (mode == Mode.APERCU) FORMAT_APERCU or ((m.modeMax?.ordinal ?: 0) shl 4) else FORMAT_DIRECTE
-        expedier(c, m.id, TypeTrame.IMG, format, octets, k)
+        expedier(c, m.id, if (m.clair) TypeTrame.IMG_CLAIR else TypeTrame.IMG, format, octets, k)
+    }
+
+    private fun expedierOrdinaire(c: Contact, idMessage: Long, texte: String, reponse: Boolean = false) {
+        s.ajouter(
+            Transfert(
+                numero = c.numero, idMessage = idMessage, sortant = true, type = TypeTrame.TXT, reponse = reponse, compteur = -1, k = 0, taille = 0,
+                transport = Transport.BINAIRE, etat = EtatTransfert.ENVOI, bloc = texte.toByteArray(), objectif = SmsOrdinaire.nombre(texte), date = horloge(),
+            ),
+        )
     }
 
     /** Octets disponibles pour une image : B(K) = L K - 19, moins 2 pour rappeler le numéro de l'aperçu. */
@@ -220,7 +330,7 @@ class Moteur(
     private fun expedier(c0: Contact, idMessage: Long, type: TypeTrame, format: Int, contenu: ByteArray, k: Int, reponse: Boolean = false) {
         // Relire le contact : son compteur a pu avancer.
         val c = s.contact(c0.numero) ?: return
-        val l = lien(c) ?: return
+        val l = (if (type == TypeTrame.IMG_CLAIR) Lien.ouvert else lien(c)) ?: return
         val taille = c.transport.capacite
         val clair = ByteArray(taille * k - TAILLE_CODE)
         require(contenu.size + 3 <= clair.size) { "Contenu trop long" }
@@ -244,13 +354,13 @@ class Moteur(
     fun renvoyer(idMessage: Long) = agir {
         val m = s.message(idMessage) ?: return@agir
         val c = s.contact(m.numero)?.takeIf { it.peutComposer } ?: return@agir
-        if (m.recu || m.etat !in listOf(EtatMessage.NON_CONFIRME, EtatMessage.NON_ENVOYE)) return@agir
-        val t = s.transfertsDuMessage(idMessage).lastOrNull { !it.reponse && it.bloc != null }
-        if (c.pret && t != null && t.transport == c.transport) {
+        if (m.recu || m.changement.supprime || m.etat !in listOf(EtatMessage.NON_CONFIRME, EtatMessage.NON_ENVOYE, EtatMessage.ANNULE)) return@agir
+        val t = s.transfertsDuMessage(idMessage).lastOrNull { !it.reponse && it.bloc != null && !it.ordinaire }
+        if (t != null && t.transport == c.transport && (if (t.clair) t.prochain > 0 || !c.peutEcrire else c.pret)) {
             s.modifier(t.copy(etat = EtatTransfert.ENVOI, objectif = t.prochain + t.k + Parite.optimale(t.k, c.tauxPerte), nbRelances = 0, refus = 0))
         } else {
             t?.let { s.modifier(it.copy(etat = EtatTransfert.ANNULE, bloc = null)) }
-            expedierOuRelier(c, idMessage)
+            envoyer(c, idMessage)
         }
         etatMessage(idMessage, EtatMessage.ATTENTE)
     }
@@ -258,9 +368,9 @@ class Moteur(
     fun annuler(idMessage: Long) = agir {
         for (t in s.transfertsDuMessage(idMessage)) if (t.actif && t.sortant) {
             abandonner(t)
-            if (!t.reponse) etatMessage(idMessage, EtatMessage.ANNULE)
+            if (!t.reponse) etatMessage(idMessage, EtatMessage.ANNULE) else suivreChangement(t, false)
         }
-        // Un message qui attendait la réponse de l'autre téléphone.
+        // Un message qui attendait la décision de l'utilisateur.
         s.message(idMessage)?.let { if (!it.recu && it.etat == EtatMessage.ATTENTE) etatMessage(idMessage, EtatMessage.ANNULE) }
     }
 
@@ -282,6 +392,7 @@ class Moteur(
         val c = s.contact(m.numero)?.takeIf { it.peutEcrire } ?: return@agir
         if (!m.recu || m.nette == EtatNette.OBTENUE || m.nette == EtatNette.INDISPONIBLE) return@agir
         val n = m.nbDemandes + 1
+        rappelerCle(c)
         s.modifier(m.copy(nette = EtatNette.DEMANDEE, nbDemandes = n, dateDemande = horloge()))
         controle(c.numero, c.transport, TypeTrame.GET, m.compteur, n and 0xFF, 0, byteArrayOf(mode.ordinal.toByte()))
     }
@@ -329,8 +440,13 @@ class Moteur(
     fun recevoir(numero: String, transport: Transport, octets: ByteArray, nomInconnu: (String) -> String = { it }) = agir {
         val t = Trame.lire(octets) ?: return@agir
         if (t.type == TypeTrame.KEY) return@agir recevoirCle(numero, transport, t, nomInconnu)
-        val c = s.contact(numero)?.takeIf { it.peutEcrire }
-            ?: return@agir if (t.type == TypeTrame.TXT || t.type == TypeTrame.IMG) demanderCle(numero, transport, nomInconnu(numero)) else Unit
+        if (t.type == TypeTrame.IMG_CLAIR) return@agir recevoirClair(numero, transport, t, nomInconnu)
+        val connu = s.contact(numero)
+        val c = connu?.takeIf { it.peutEcrire }
+        if (c == null) {
+            if (t.type == TypeTrame.TXT || t.type == TypeTrame.IMG || connu?.etat == EtatContact.ATTENTE) demanderCle(numero, transport, nomInconnu(numero))
+            return@agir
+        }
         val l = lien(c) ?: return@agir
         when (t.type) {
             TypeTrame.TXT, TypeTrame.IMG -> recevoirFragment(c, l, transport, t)
@@ -351,6 +467,27 @@ class Moteur(
                 }
             }
         }
+    }
+
+    private fun recevoirClair(numero: String, transport: Transport, t: Trame, nomInconnu: (String) -> String) {
+        val c = s.contact(numero) ?: Contact(numero, nomInconnu(numero), EtatContact.NOUVEAU).also { s.enregistrer(it) }
+        if (c.etat == EtatContact.SUSPENDU) return
+        recevoirFragment(c, Lien.ouvert, transport, t)
+        // Sa clé s'est perdue : la photo reçue prouve qu'il a SewaChat.
+        if (!c.peutEcrire && s.transfert(numero, false, completer(t.tid, c.compteurReception))?.etat == EtatTransfert.TERMINE) demanderCle(numero, transport, c.nom)
+    }
+
+    /** Un SMS ordinaire. Il n'apparaît ici que si l'expéditeur a déjà une conversation. */
+    fun recevoirOrdinaire(numero: String, texte: String) = agir {
+        if (texte.isBlank()) return@agir
+        if (s.contact(numero) != null) return@agir ajouterOrdinaire(numero, texte, horloge())
+        if (inconnus.size >= 20) inconnus.removeFirst()
+        inconnus.addLast(Ordinaire(numero, texte, horloge()))
+    }
+
+    /** Sans notification : l'application SMS du téléphone en affiche déjà une. */
+    private fun ajouterOrdinaire(numero: String, texte: String, date: Long) {
+        s.ajouter(Message(numero = numero, recu = true, genre = Genre.TEXTE, texte = texte, etat = EtatMessage.ARRIVE, date = date, lu = false, clair = true))
     }
 
     private fun recevoirFragment(c: Contact, l: Lien, transport: Transport, f: Trame) {
@@ -385,7 +522,7 @@ class Moteur(
             return
         }
         s.modifier(n.copy(etat = EtatTransfert.TERMINE))
-        if (compteur >= c.compteurReception) s.enregistrer(s.contact(c.numero)!!.copy(compteurReception = compteur + 1))
+        if (!n.clair && compteur >= c.compteurReception) s.enregistrer(s.contact(c.numero)!!.copy(compteurReception = compteur + 1))
         accuser(n, transport)
         livrer(c, n, clair)
     }
@@ -395,7 +532,9 @@ class Moteur(
         val taille = ((clair[1].toInt() and 0xFF) shl 8) or (clair[2].toInt() and 0xFF)
         if (3 + taille > clair.size) return
         val contenu = clair.copyOfRange(3, 3 + taille)
-        val base = Message(numero = c.numero, recu = true, genre = Genre.IMAGE, etat = EtatMessage.ARRIVE, compteur = t.compteur, date = horloge(), lu = false)
+        // Sans chiffrement, seule une nouvelle photo est acceptée : personne ne doit pouvoir modifier nos messages.
+        if (t.clair && (format and 0x0F) !in listOf(FORMAT_APERCU, FORMAT_DIRECTE)) return
+        val base = Message(numero = c.numero, recu = true, genre = Genre.IMAGE, etat = EtatMessage.ARRIVE, compteur = t.compteur, date = horloge(), lu = false, clair = t.clair)
         val mode = Mode.entries.lastOrNull { it.k <= t.k } ?: Mode.APERCU
         val m = when (format and 0x0F) {
             FORMAT_TEXTE -> base.copy(genre = Genre.TEXTE, texte = String(contenu))
@@ -414,8 +553,39 @@ class Moteur(
                 }
                 base.copy(image = image, mode = mode)
             }
+            FORMAT_MODIFICATION, FORMAT_SUPPRESSION -> return changer(c, contenu, format and 0x0F == FORMAT_SUPPRESSION, base)
             else -> return
         }
+        evenements.messageRecu(c, m.copy(id = s.ajouter(m)))
+    }
+
+    /** L'expéditeur a modifié ou supprimé l'un de ses messages. */
+    private fun changer(c: Contact, contenu: ByteArray, supprimer: Boolean, base: Message) {
+        if (contenu.size < 2) return
+        val compteur = completer(((contenu[0].toInt() and 0xFF) shl 8) or (contenu[1].toInt() and 0xFF), c.compteurReception)
+        val texte = String(contenu, 2, contenu.size - 2)
+        val cible = s.messages(c.numero).lastOrNull { it.recu && !it.ordinaire && it.compteur == compteur }
+        if (cible != null) {
+            if (cible.changement.supprime) return
+            if (supprimer) {
+                s.effacerImage(cible)
+                s.modifier(vide(cible).copy(changement = Changement.SUPPRIME, lu = true))
+            } else if (cible.genre == Genre.TEXTE) s.modifier(cible.copy(texte = texte, changement = Changement.MODIFIE))
+            return
+        }
+        val t = s.transfert(c.numero, false, compteur)
+        // Déjà reçu, puis effacé ici : il ne doit pas réapparaître.
+        if (t?.etat == EtatTransfert.TERMINE) return
+        // Pas encore reçu : le message d'origine ne doit plus s'afficher s'il arrive en retard.
+        val fin = if (supprimer) EtatTransfert.ANNULE else EtatTransfert.TERMINE
+        if (t != null) {
+            s.modifier(t.copy(etat = fin))
+            s.effacerFragments(t.id)
+        } else s.ajouter(
+            Transfert(numero = c.numero, sortant = false, type = TypeTrame.TXT, compteur = compteur, k = 1, taille = 0, transport = c.transport, etat = fin, date = horloge()),
+        )
+        if (supprimer) return
+        val m = base.copy(genre = Genre.TEXTE, texte = texte, compteur = compteur, changement = Changement.MODIFIE)
         evenements.messageRecu(c, m.copy(id = s.ajouter(m)))
     }
 
@@ -521,6 +691,7 @@ class Moteur(
         s.controles().minByOrNull { it.id }?.let { return@lire SmsSortant(it.numero, it.transport, it.octets, controle = it.id) }
         s.transfertsActifs().filter { it.etat == EtatTransfert.ENVOI && it.bloc != null }
             .minWithOrNull(compareBy({ it.type != TypeTrame.TXT }, { it.id }))?.let { t ->
+                if (t.ordinaire) return@lire SmsSortant(t.numero, t.transport, ByteArray(0), transfert = t.id, texte = String(t.bloc!!))
                 val idx = if (t.prochain < ReedSolomon.INDICES) t.prochain else (t.prochain - ReedSolomon.INDICES) % t.k
                 val f = Trame(t.type, (t.compteur and 0xFFFF).toInt(), idx, t.k, ReedSolomon.fragment(t.bloc!!, t.k, idx))
                 return@lire SmsSortant(t.numero, t.transport, f.octets(), transfert = t.id)
@@ -537,17 +708,26 @@ class Moteur(
             if (!envoye && c.refus + 1 < REFUS) return@let s.modifier(c.copy(refus = c.refus + 1))
             s.supprimerControle(id)
             if (Trame.lire(c.octets)?.type == TypeTrame.KEY) {
-                val contact = s.contact(c.numero)
-                if (contact?.etat == EtatContact.ATTENTE) s.enregistrer(contact.copy(dateCle = if (envoye) maintenant else -1))
+                s.contact(c.numero)?.let { k ->
+                    if (envoye) s.enregistrer(k.copy(dateCle = maintenant))
+                    else s.enregistrer(k.copy(dateCle = -1, nbCles = if (k.etat == EtatContact.ATTENTE) maxOf(0, k.nbCles - 1) else k.nbCles))
+                }
             }
         }
         sms.transfert?.let { id ->
             // L'accusé ou une annulation a pu arriver pendant l'envoi.
             val t = s.transfert(id)?.takeIf { it.etat == EtatTransfert.ENVOI } ?: return@let
             if (!envoye) {
-                val fini = t.refus + 1 >= REFUS
+                // Un SMS ordinaire a pu partir en partie : le renvoyer seul risquerait un doublon.
+                val fini = t.ordinaire || t.refus + 1 >= REFUS
                 s.modifier(t.copy(refus = t.refus + 1, etat = if (fini) EtatTransfert.ECHEC else t.etat))
                 if (fini && !t.reponse) t.idMessage?.let { etatMessage(it, EtatMessage.NON_ENVOYE) }
+                if (fini && t.reponse) suivreChangement(t, false)
+                return@let
+            }
+            if (t.ordinaire) {
+                s.modifier(t.copy(prochain = t.objectif, etat = EtatTransfert.TERMINE, bloc = null))
+                if (t.reponse) suivreChangement(t, true) else t.idMessage?.let { etatMessage(it, EtatMessage.ENVOYE) }
                 return@let
             }
             val fini = t.prochain + 1 >= t.objectif
@@ -557,7 +737,7 @@ class Moteur(
                     echeance = maintenant + if (t.nbRelances == 0) MINUTE else 2 * MINUTE,
                 ),
             )
-            if (!t.reponse) t.idMessage?.let { etatMessage(it, EtatMessage.EN_COURS) }
+            if (!t.reponse) t.idMessage?.let { etatMessage(it, EtatMessage.EN_COURS) } else if (fini) suivreChangement(t, true)
         }
         sms.mesure?.let { id ->
             val m = s.mesures().firstOrNull { it.id == id && it.etat == EtatMesure.ENVOI } ?: return@let
@@ -582,7 +762,9 @@ class Moteur(
             for (t in s.transfertsActifs()) when (t.etat) {
                 EtatTransfert.ATTENTE -> if (maintenant >= t.echeance) {
                     change = true
-                    if (t.nbRelances == 0) s.modifier(t.copy(etat = EtatTransfert.ENVOI, objectif = t.prochain + 1, nbRelances = 1))
+                    // Un téléphone qui n'est pas relié ne peut pas accuser réception : inutile d'insister.
+                    val seul = t.clair && s.contact(t.numero)?.peutEcrire != true
+                    if (t.nbRelances == 0 && !seul) s.modifier(t.copy(etat = EtatTransfert.ENVOI, objectif = t.prochain + 1, nbRelances = 1))
                     else {
                         s.modifier(t.copy(etat = EtatTransfert.NON_CONFIRME))
                         if (!t.reponse) t.idMessage?.let { etatMessage(it, EtatMessage.NON_CONFIRME) }
@@ -604,16 +786,7 @@ class Moteur(
                 change = true
                 if (m.sortant) s.modifier(m.copy(etat = EtatMesure.SANS_REPONSE)) else conclureMesure(m)
             }
-            // Sans réponse, notre clé repart par le mode d'envoi suivant, tant qu'un message attend.
-            val attendus = s.contacts().filter { it.etat == EtatContact.ATTENTE && it.dateCle > 0 && it.nbCles < ESSAIS_CLE && enAttenteDeLiaison(it.numero).isNotEmpty() }
-            for (c in attendus) if (maintenant >= c.dateCle + DELAI_CLE) {
-                change = true
-                val t = Transport.entries[(c.transport.ordinal + 1) % Transport.entries.size]
-                s.enregistrer(c.copy(nbCles = c.nbCles + 1, dateCle = 0, transport = t))
-                envoyerCle(c, t, 0)
-            }
-            val dates = attendus.map { it.dateCle + DELAI_CLE }.filter { it > maintenant } +
-                s.transfertsActifs().mapNotNull { t ->
+            val dates = s.transfertsActifs().mapNotNull { t ->
                 when {
                     t.etat == EtatTransfert.ATTENTE -> t.echeance
                     t.etat == EtatTransfert.RECEPTION && t.recus in 1 until t.k && t.nbRelances < RELANCES -> t.echeance
@@ -649,15 +822,15 @@ class Moteur(
         const val SECONDE = 1000L
         const val MINUTE = 60 * SECONDE
         const val JOUR = 24 * 60 * MINUTE
-        /** Notre clé part au plus trois fois, une par mode d'envoi. */
-        const val ESSAIS_CLE = 3
-        private const val DELAI_CLE = 2 * MINUTE
+        private const val CORRECTION = "Correction : "
         private const val RELANCES = 3
         private const val REFUS = 3
         private const val FORMAT_TEXTE = 1
         private const val FORMAT_APERCU = 2
         private const val FORMAT_DIRECTE = 3
         private const val FORMAT_REPONSE = 4
+        private const val FORMAT_MODIFICATION = 5
+        private const val FORMAT_SUPPRESSION = 6
         private const val FIN_ENVOI = 0
         private const val FIN_NETTE = 2
     }

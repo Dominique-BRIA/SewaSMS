@@ -39,7 +39,8 @@ class LiaisonTest {
 
     /** Le SMS confié au réseau, tel que le modem du destinataire le recevrait : seul l'en-tête change. */
     private fun livraison(sms: SmsSortant, moi: String): String {
-        val p = (if (sms.transport == Transport.BINAIRE) SmsMessage.getSubmitPdu(null, sms.numero, Transport.PORT, sms.octets, false)
+        val p = (if (sms.texte != null) SmsMessage.getSubmitPdu(null, sms.numero, sms.texte, false)
+        else if (sms.transport == Transport.BINAIRE) SmsMessage.getSubmitPdu(null, sms.numero, Transport.PORT, sms.octets, false)
         else SmsMessage.getSubmitPdu(null, sms.numero, Transport.versTexte(sms.transport, sms.octets), false)).encodedMessage
         check(p[0].toInt() and 0x18 == 0) { "durée de validité inattendue" }
         val suite = 4 + (p[2] + 1) / 2
@@ -76,13 +77,16 @@ class LiaisonTest {
     @Test fun ecrivain() {
         app.moteur.ouvrir(autre, "B")
         val premier = app.moteur.envoyerTexte(autre, "Premier message")!!
-        // Sans réponse, la demande repart toutes les deux minutes par un autre mode d'envoi.
-        exiger("premier message reçu", 420) { etat(premier) == EtatMessage.RECU }
+        // Un SMS ordinaire, sans rien attendre de l'autre téléphone.
+        exiger("premier message envoyé", 60) { etat(premier) == EtatMessage.ENVOYE }
+        exiger("téléphones reliés", 120) { app.base.contact(autre)!!.peutEcrire }
         Log.i("Liaison", "reliés par ${app.base.contact(autre)!!.transport}")
+        var dernier = 0L
         for (t in Transport.entries) {
             app.moteur.choisirTransport(autre, t)
             val id = app.moteur.envoyerTexte(autre, "Bonjour par $t, à bientôt")!!
             exiger("texte $t reçu", 60) { etat(id) == EtatMessage.RECU }
+            dernier = id
         }
         app.moteur.choisirTransport(autre, Transport.BINAIRE)
         val photo = InstrumentationRegistry.getInstrumentation().context.assets.open("perroquets.png").use { BitmapFactory.decodeStream(it) }
@@ -91,6 +95,10 @@ class LiaisonTest {
         app.photos.garderOriginal(id, photo)
         exiger("aperçu reçu", 120) { etat(id) == EtatMessage.RECU }
         exiger("version nette reçue", 300) { app.base.transfertsDuMessage(id).any { it.reponse && it.etat == EtatTransfert.TERMINE } }
+        app.moteur.corriger(dernier, "Texte corrigé")
+        exiger("texte modifié", 60) { app.base.message(dernier)!!.changement == Changement.MODIFIE }
+        app.moteur.supprimerPourTous(id)
+        exiger("photo supprimée", 60) { app.base.message(id)!!.changement == Changement.SUPPRIME }
         val mesure = app.moteur.mesurer(autre, 5)!!
         exiger("bilan reçu", 420) { app.base.mesures().first { it.id == mesure }.etat == EtatMesure.TERMINEE }
         val bilan = app.base.mesures().first { it.id == mesure }.bilan!!
@@ -112,6 +120,8 @@ class LiaisonTest {
         val nette = app.base.message(m.id)!!
         assertEquals(Mode.NORMALE, nette.mode)
         assertTrue(app.photos.lire(nette.image!!)!!.width >= 384)
+        exiger("texte modifié", 120) { recus().any { it.texte == "Texte corrigé" && it.changement == Changement.MODIFIE } }
+        exiger("photo supprimée", 60) { app.base.message(m.id)!!.changement == Changement.SUPPRIME }
         exiger("mesure terminée", 420) { app.base.mesures().any { it.etat == EtatMesure.TERMINEE } && app.base.controles().isEmpty() }
         Log.i("Liaison", "CODE ${app.codeSync(autre)}")
     }

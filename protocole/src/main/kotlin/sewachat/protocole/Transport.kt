@@ -1,5 +1,19 @@
 package sewachat.protocole
 
+/** Un SMS ordinaire, lisible sur tout téléphone. */
+object SmsOrdinaire {
+    private const val ALPHABET = "@£\$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !\"#¤%&'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà"
+    private const val DOUBLES = "^{}\\[~]|€"
+
+    /** Nombre de SMS facturés : 160 caractères par SMS, ou 70 si un caractère comme « ê » sort de l'alphabet des SMS. */
+    fun nombre(texte: String): Int {
+        val simple = texte.all { it in ALPHABET || it in DOUBLES }
+        val n = if (simple) texte.length + texte.count { it in DOUBLES } else texte.length
+        val (seul, suite) = if (simple) 160 to 153 else 70 to 67
+        return if (n <= seul) 1 else (n + suite - 1) / suite
+    }
+}
+
 /** Les trois façons de remplir un SMS, dans l'ordre de préférence. [capacite] : octets utiles, sans l'en-tête. */
 enum class Transport(val capacite: Int) {
     BINAIRE(128),

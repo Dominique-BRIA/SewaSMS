@@ -15,6 +15,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
@@ -62,7 +65,7 @@ class EcransTest {
         b.enregistrer(Contact(estelle, "Estelle Fotso", EtatContact.VERIFIE, clePublique = cle))
         b.enregistrer(Contact(junior, "Junior Mbarga", EtatContact.NON_VERIFIE, clePublique = cle))
         b.enregistrer(Contact(maman, "Maman", EtatContact.NON_VERIFIE, clePublique = cle))
-        // Paul n'a pas encore répondu au premier message, Aline n'a jamais répondu.
+        // Paul et Aline n'ont pas SewaChat, ou pas encore répondu.
         b.enregistrer(Contact(paul, "Paul Essomba", EtatContact.ATTENTE, dateCle = t, nbCles = 1))
         b.enregistrer(Contact(aline, "Aline Ngo", EtatContact.ATTENTE, dateCle = t - 86_400_000, nbCles = 3))
         val apercu = b.ecrireImage(Codec.encoder(photo, 1005)!!)
@@ -75,8 +78,8 @@ class EcransTest {
         texte(junior, true, "On se retrouve à 15 h devant la gare", 12, lu = false)
         texte(junior, true, "Prends le chargeur", 11, lu = false)
         texte(maman, false, "Je passe dimanche", 1600, EtatMessage.NON_CONFIRME)
-        texte(paul, false, "Bonjour Paul, c’est mon nouveau numéro", 1, EtatMessage.ATTENTE)
-        texte(aline, false, "Tu as le bus de 17 h ?", 1700, EtatMessage.ATTENTE)
+        texte(paul, false, "Bonjour Paul, c’est mon nouveau numéro", 1, EtatMessage.ENVOYE)
+        texte(aline, false, "Tu as le bus de 17 h ?", 1700, EtatMessage.NON_ENVOYE)
         app.reglages.performances = null
         app.version.value++
     }
@@ -133,11 +136,15 @@ class EcransTest {
         photographier("02-conversation")
 
         aller(Ecran.Conversation(paul))
-        attendre("Vos messages partiront dès que le téléphone de Paul aura répondu.")
-        photographier("12-en-attente")
+        attendre("SMS ordinaires : certaines fonctions sont limitées.")
+        photographier("12-sms-ordinaires")
+        ecran.onNodeWithText("En savoir plus").performClick()
+        attendre("Vérifier à nouveau, 1 SMS")
+        photographier("13-en-savoir-plus")
+        ecran.onNodeWithText("Fermer").performClick()
         aller(Ecran.Conversation(aline))
-        attendre("Réessayer, 1 SMS")
-        photographier("13-sans-reponse")
+        attendre("Renvoyer")
+        photographier("14-non-envoye")
 
         aller(Ecran.EnvoiPhoto(estelle, deposerPhoto()))
         attendre("telle qu’Estelle", 90)
@@ -211,17 +218,88 @@ class EcransTest {
         ecran.onNode(hasSetTextAction()).performTextInput("+237 6 71 00 00 06")
         attendre("Écrire à ce numéro")
         ecran.onNodeWithText("Écrire à ce numéro").performClick()
-        attendre("Le premier message coûte 1 SMS de plus")
+        attendre("SMS ordinaires")
         assertEquals("rien ne part avant le premier message", 0, app.base.contact(nouveau)!!.nbCles)
         ecran.onNode(hasSetTextAction()).performTextInput("Bonjour")
         attendre("2 SMS")
         photographier("24-premier-message")
         ecran.onNodeWithContentDescription("Envoyer").performClick()
-        ecran.waitUntil(15_000) { app.base.contact(nouveau)!!.let { it.etat == EtatContact.ATTENTE && it.dateCle > 0 } }
-        attendre("aura répondu")
-        assertEquals(EtatMessage.ATTENTE, app.base.messages(nouveau).single().etat)
-        ecran.onNodeWithText("Annuler").performClick()
-        attendre("Annulé")
+        // Le texte part sans attendre l'autre téléphone.
+        ecran.waitUntil(20_000) { app.base.messages(nouveau).single().etat == EtatMessage.ENVOYE }
+        attendre("Envoyé")
+        assertEquals(EtatContact.ATTENTE, app.base.contact(nouveau)!!.etat)
+    }
+
+    private fun options(texte: String) {
+        ecran.onNodeWithText(texte).performTouchInput { longClick() }
+        attendre("Supprimer")
+    }
+
+    @Test fun photoVersUnTelephoneSansReponse() {
+        val photo = deposerPhoto()
+        aller(Ecran.Conversation(paul))
+        ecran.runOnUiThread { app.navigation.aller(Ecran.EnvoiPhoto(paul, photo)) }
+        attendre("telle que Paul", 90)
+        val nb = app.moteur.nbSmsImage(app.base.contact(paul)!!, app.reglages.choix.value.qualite)
+        ecran.onNodeWithText("Envoyer $nb SMS").performClick()
+        attendre("Envoyer quand même")
+        photographier("26-avertissement-photo")
+        ecran.onNodeWithText("Envoyer quand même, $nb SMS").performClick()
+        ecran.waitUntil(60_000) { app.base.transfertsActifs().any { it.type == TypeTrame.IMG_CLAIR && it.prochain > 1 } }
+        assertTrue(app.base.messages(paul).last().clair)
+        app.moteur.annuler(app.base.messages(paul).last().id)
+    }
+
+    @Test fun modifierPuisSupprimer() {
+        aller(Ecran.Conversation(estelle))
+        attendre("Superbe")
+        options("Superbe. Garde-la bien.")
+        photographier("27-options")
+        ecran.onNodeWithText("Modifier").performClick()
+        attendre("Le nouveau texte remplacera l’ancien.")
+        ecran.onNode(hasSetTextAction()).performTextReplacement("Superbe photo.")
+        attendre("1 SMS")
+        photographier("28-modification")
+        ecran.onNodeWithContentDescription("Envoyer la modification").performClick()
+        ecran.waitUntil(20_000) { app.base.messages(estelle).last().changement == Changement.MODIFIE }
+        attendre("Modifié")
+        options("Superbe photo.")
+        ecran.onNodeWithText("Supprimer").performClick()
+        attendre("Supprimer pour tous, 1 SMS")
+        photographier("29-supprimer-message")
+        ecran.onNodeWithText("Supprimer pour tous, 1 SMS").performClick()
+        ecran.waitUntil(20_000) { app.base.messages(estelle).last().changement == Changement.SUPPRIME }
+        attendre("Message supprimé")
+        photographier("30-message-supprime")
+        options("Message supprimé")
+        ecran.onNodeWithText("Supprimer").performClick()
+        attendre("Il sera effacé de ce téléphone.")
+        ecran.onNodeWithText("Supprimer").performClick()
+        ecran.waitUntil(10_000) { app.base.messages(estelle).none { it.changement.supprime } }
+    }
+
+    @Test fun corrigerUnSmsOrdinaire() {
+        aller(Ecran.Conversation(paul))
+        attendre("nouveau numéro")
+        options("Bonjour Paul, c’est mon nouveau numéro")
+        ecran.onNodeWithText("Modifier").performClick()
+        attendre("Paul recevra un nouveau SMS")
+        photographier("31-correction")
+        ecran.onNodeWithContentDescription("Abandonner la modification").performClick()
+        options("Bonjour Paul, c’est mon nouveau numéro")
+        ecran.onNodeWithText("Supprimer").performClick()
+        attendre("Paul le gardera")
+        ecran.onNodeWithText("Supprimer").performClick()
+        ecran.waitUntil(10_000) { app.base.messages(paul).isEmpty() }
+    }
+
+    @Test fun supprimerUneConversationDepuisLaListe() {
+        aller(Ecran.Conversations)
+        attendre("Junior Mbarga")
+        ecran.onNodeWithText("Junior Mbarga").performTouchInput { longClick() }
+        attendre("Les messages et les photos échangés avec Junior")
+        ecran.onNodeWithText("Supprimer").performClick()
+        ecran.waitUntil(10_000) { app.base.messages(junior).isEmpty() }
     }
 
     @Test fun contactVerifieQuiChangeDeTelephone() {

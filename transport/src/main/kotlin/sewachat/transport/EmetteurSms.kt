@@ -48,6 +48,7 @@ class EmetteurSms(private val contexte: Context) {
 
     suspend fun envoyer(sms: SmsSortant): Issue {
         if (modeAvion) return Issue.PAS_DE_RESEAU
+        sms.texte?.let { return envoyerOrdinaire(sms, it) }
         val n = suite.incrementAndGet()
         val attente = CompletableDeferred<Int>()
         attentes[n] = attente
@@ -66,12 +67,41 @@ class EmetteurSms(private val contexte: Context) {
         }
         val code = withTimeoutOrNull(90_000) { attente.await() }
         attentes.remove(n)
-        return when (code) {
-            Activity.RESULT_OK -> Issue.ENVOYE.also { temoin?.invoke(sms) }
-            null, SmsManager.RESULT_ERROR_NO_SERVICE, SmsManager.RESULT_ERROR_RADIO_OFF, SmsManager.RESULT_RADIO_NOT_AVAILABLE,
-            SmsManager.RESULT_RIL_RADIO_NOT_AVAILABLE, SmsManager.RESULT_RIL_NETWORK_NOT_READY -> Issue.PAS_DE_RESEAU
-            else -> Issue.REFUSE.also { Log.w("SewaChat", "SMS refusé, code $code") }
+        return issue(code).also { if (it == Issue.ENVOYE) temoin?.invoke(sms) }
+    }
+
+    /** Un texte lisible par tous, en plusieurs parties s'il est long. */
+    private suspend fun envoyerOrdinaire(sms: SmsSortant, texte: String): Issue {
+        val m = gestionnaire()
+        val parties = m.divideMessage(texte)
+        val attendus = parties.map { suite.incrementAndGet() to CompletableDeferred<Int>() }
+        attendus.forEach { (n, a) -> attentes[n] = a }
+        val retours = attendus.map { (n, _) ->
+            PendingIntent.getBroadcast(contexte, n, Intent(ACTION).setPackage(contexte.packageName).putExtra(NUMERO, n), PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE)
         }
+        try {
+            m.sendMultipartTextMessage(sms.numero, null, parties, ArrayList(retours), null)
+            val codes = withTimeoutOrNull(90_000L + 10_000L * parties.size) { attendus.map { it.second.await() } }
+            // Sans réponse du téléphone, on ne sait pas si le SMS est parti : l'utilisateur décide de le renvoyer.
+            val issues = codes?.map { issue(it) } ?: return Issue.REFUSE
+            return when {
+                issues.all { it == Issue.ENVOYE } -> Issue.ENVOYE.also { temoin?.invoke(sms) }
+                issues.all { it == Issue.PAS_DE_RESEAU } -> Issue.PAS_DE_RESEAU
+                else -> Issue.REFUSE
+            }
+        } catch (e: RuntimeException) {
+            Log.w("SewaChat", "Envoi impossible", e)
+            return if (e is SecurityException) Issue.PAS_DE_RESEAU else Issue.REFUSE
+        } finally {
+            attendus.forEach { attentes.remove(it.first) }
+        }
+    }
+
+    private fun issue(code: Int?) = when (code) {
+        Activity.RESULT_OK -> Issue.ENVOYE
+        null, SmsManager.RESULT_ERROR_NO_SERVICE, SmsManager.RESULT_ERROR_RADIO_OFF, SmsManager.RESULT_RADIO_NOT_AVAILABLE,
+            SmsManager.RESULT_RIL_RADIO_NOT_AVAILABLE, SmsManager.RESULT_RIL_NETWORK_NOT_READY -> Issue.PAS_DE_RESEAU
+        else -> Issue.REFUSE.also { Log.w("SewaChat", "SMS refusé, code $code") }
     }
 
     private fun gestionnaire(): SmsManager {

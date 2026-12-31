@@ -10,7 +10,7 @@ import java.io.File
 import java.util.UUID
 
 /** La base du téléphone. [nom] null : base en mémoire, pour les essais. */
-class BaseSqlite(contexte: Context, nom: String? = "sewachat.db") : SQLiteOpenHelper(contexte, nom, null, 2), Stockage {
+class BaseSqlite(contexte: Context, nom: String? = "sewachat.db") : SQLiteOpenHelper(contexte, nom, null, 3), Stockage {
     private val dossier = File(contexte.filesDir, if (nom == null) "images-essai" else "images").apply { mkdirs() }
     private val db by lazy { writableDatabase }
 
@@ -22,7 +22,8 @@ class BaseSqlite(contexte: Context, nom: String? = "sewachat.db") : SQLiteOpenHe
                taux_perte REAL NOT NULL, transport TEXT NOT NULL)""",
             """CREATE TABLE message(id INTEGER PRIMARY KEY AUTOINCREMENT, numero TEXT NOT NULL, recu INTEGER NOT NULL, genre TEXT NOT NULL,
                texte TEXT NOT NULL, image TEXT, mode TEXT, mode_max TEXT, etat TEXT NOT NULL, nette TEXT NOT NULL, nb_demandes INTEGER NOT NULL,
-               date_demande INTEGER NOT NULL, compteur INTEGER NOT NULL, date INTEGER NOT NULL, lu INTEGER NOT NULL)""",
+               date_demande INTEGER NOT NULL, compteur INTEGER NOT NULL, date INTEGER NOT NULL, lu INTEGER NOT NULL,
+               clair INTEGER NOT NULL DEFAULT 0, changement TEXT NOT NULL DEFAULT 'AUCUN')""",
             "CREATE INDEX message_numero ON message(numero, id)",
             """CREATE TABLE transfert(id INTEGER PRIMARY KEY AUTOINCREMENT, numero TEXT NOT NULL, id_message INTEGER, sortant INTEGER NOT NULL,
                type TEXT NOT NULL, reponse INTEGER NOT NULL, compteur INTEGER NOT NULL, k INTEGER NOT NULL, taille INTEGER NOT NULL,
@@ -45,6 +46,15 @@ class BaseSqlite(contexte: Context, nom: String? = "sewachat.db") : SQLiteOpenHe
     override fun onUpgrade(db: SQLiteDatabase, de: Int, vers: Int) {
         // Version 1.0 : les invitations sans suite deviennent des contacts ordinaires, reliés au premier message.
         if (de < 2) db.execSQL("UPDATE contact SET etat='NOUVEAU', nb_invitations=0, cle_en_attente=NULL WHERE etat IN ('INVITE', 'INVITANT')")
+        if (de < 3) {
+            db.execSQL("ALTER TABLE message ADD COLUMN clair INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE message ADD COLUMN changement TEXT NOT NULL DEFAULT 'AUCUN'")
+            // La version 1.1 retenait les messages jusqu'à la réponse de l'autre téléphone. L'utilisateur choisit lesquels envoyer maintenant.
+            db.execSQL(
+                """UPDATE message SET etat='NON_ENVOYE' WHERE recu=0 AND etat='ATTENTE' AND numero IN (SELECT numero FROM contact WHERE etat IN ('NOUVEAU', 'ATTENTE'))
+                   AND id NOT IN (SELECT id_message FROM transfert WHERE id_message IS NOT NULL)""",
+            )
+        }
     }
 
     override fun <T> transaction(bloc: () -> T): T {
@@ -121,14 +131,14 @@ class BaseSqlite(contexte: Context, nom: String? = "sewachat.db") : SQLiteOpenHe
         Message(
             long("id"), texte("numero"), oui("recu"), enumeration("genre"), texte("texte"), texteOuNul("image"), enumerationOuNul<Mode>("mode"),
             enumerationOuNul<Mode>("mode_max"), enumeration("etat"), enumeration("nette"), entier("nb_demandes"), long("date_demande"),
-            long("compteur"), long("date"), oui("lu"),
+            long("compteur"), long("date"), oui("lu"), oui("clair"), enumeration("changement"),
         )
     }
 
     private fun valeurs(m: Message) = valeurs(
         "numero" to m.numero, "recu" to m.recu, "genre" to m.genre, "texte" to m.texte, "image" to m.image, "mode" to m.mode, "mode_max" to m.modeMax,
         "etat" to m.etat, "nette" to m.nette, "nb_demandes" to m.nbDemandes, "date_demande" to m.dateDemande, "compteur" to m.compteur,
-        "date" to m.date, "lu" to m.lu,
+        "date" to m.date, "lu" to m.lu, "clair" to m.clair, "changement" to m.changement,
     )
 
     override fun message(id: Long) = lire("SELECT * FROM message WHERE id=?", id, f = versMessage).firstOrNull()
@@ -143,11 +153,18 @@ class BaseSqlite(contexte: Context, nom: String? = "sewachat.db") : SQLiteOpenHe
     override fun modifier(m: Message) { db.update("message", valeurs(m), "id=?", arrayOf(m.id.toString())) }
 
     override fun supprimerMessages(numero: String) {
-        for (m in messages(numero)) {
-            m.image?.let { File(dossier, it).delete() }
-            original(m.id).delete()
-        }
+        messages(numero).forEach { effacerImage(it) }
         db.delete("message", "numero=?", arrayOf(numero))
+    }
+
+    override fun supprimerMessage(id: Long) {
+        message(id)?.let { effacerImage(it) }
+        db.delete("message", "id=?", arrayOf(id.toString()))
+    }
+
+    override fun effacerImage(m: Message) {
+        m.image?.let { File(dossier, it).delete() }
+        original(m.id).delete()
     }
 
     // ------------------------------------------------------------------ Transferts

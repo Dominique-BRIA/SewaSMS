@@ -70,6 +70,9 @@ class Lien private constructor(
     }
 
     companion object {
+        /** Clé connue de tous : le contenu n'est pas secret, seulement contrôlé contre les erreurs. */
+        val ouvert = "SewaChat 2 contenu non chiffre   ".toByteArray().copyOf(32).let { Lien(it, it, it, it) }
+
         /** Null si la clé reçue n'est pas utilisable. */
         fun etablir(moi: Cles, autre: ByteArray): Lien? {
             val secret = ByteArray(32)

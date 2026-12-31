@@ -4,7 +4,7 @@ import fs from 'fs';
 const L = process.argv[2].replace(/\/?$/, '/'), D = 'app/src/main/res/drawable/';
 const noms = ['arrow-left', 'x', 'search', 'settings', 'ellipsis-vertical', 'image', 'send-horizontal', 'check-check', 'clock', 'circle-alert',
   'refresh-cw', 'radio-off', 'download', 'square-pen', 'shield-check', 'trash-2', 'chevron-right', 'message-square', 'users', 'smartphone',
-  'gauge', 'share-2'];
+  'gauge', 'share-2', 'check'];
 const n = x => +(+x).toFixed(3);
 const forme = ([g, a]) => {
   if (g === 'path') return a.d;

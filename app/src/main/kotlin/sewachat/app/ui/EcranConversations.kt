@@ -1,7 +1,10 @@
+@file:OptIn(ExperimentalFoundationApi::class)
+
 package sewachat.app.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -29,6 +32,7 @@ private class Ligne(val contact: Contact, val dernier: Message?, val nonLus: Int
 fun EcranConversations(n: Navigation) {
     val app = application
     var recherche by rememberSaveable { mutableStateOf("") }
+    var aSupprimer by remember { mutableStateOf<Contact?>(null) }
     val lignes by donnees<List<Ligne>?>(null) {
         val derniers = base.derniersMessages().associateBy { it.numero }
         val nonLus = base.nonLus()
@@ -44,20 +48,20 @@ fun EcranConversations(n: Navigation) {
         BandeauReseau(reseau)
         Box(Modifier.weight(1f).navigationBarsPadding().imePadding()) {
             val toutes = lignes
-            if (toutes != null && toutes.isEmpty()) Vide(R.drawable.ic_message_square, "Aucune conversation. Écrivez à une personne qui a SewaChat.")
+            if (toutes != null && toutes.isEmpty()) Vide(R.drawable.ic_message_square, "Aucune conversation. Touchez « Nouveau message » pour écrire.")
             else if (toutes != null) LazyColumn(contentPadding = PaddingValues(bottom = 80.dp)) {
                 item(key = "recherche") {
                     Champ(recherche, "Rechercher un contact ou un message", Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp), R.drawable.ic_search) { recherche = it }
                 }
                 val visibles = toutes.filter { recherche.isBlank() || it.contact.nom.contains(recherche, true) || it.contact.numero.contains(recherche) }
                 items(visibles, key = { it.contact.numero }) { l ->
-                    LigneConversation(l) { n.aller(Ecran.Conversation(l.contact.numero)) }
+                    LigneConversation(l, { aSupprimer = l.contact }) { n.aller(Ecran.Conversation(l.contact.numero)) }
                 }
                 if (trouves.isNotEmpty()) {
                     item(key = "messages") { Titre("Messages") }
                     items(trouves, key = { "m${it.id}" }) { m ->
                         val c = toutes.firstOrNull { it.contact.numero == m.numero }?.contact ?: return@items
-                        LigneConversation(Ligne(c, m, 0)) { n.aller(Ecran.Conversation(m.numero)) }
+                        LigneConversation(Ligne(c, m, 0), null) { n.aller(Ecran.Conversation(m.numero)) }
                     }
                 } else if (visibles.isEmpty()) item(key = "rien") {
                     Text("Aucun résultat pour « $recherche ».", Modifier.padding(16.dp), style = Style.normal, color = couleurs.secondaire)
@@ -66,6 +70,7 @@ fun EcranConversations(n: Navigation) {
             BoutonPrincipal("Nouveau message", Modifier.align(Alignment.BottomEnd).padding(16.dp), R.drawable.ic_square_pen) { n.aller(Ecran.NouveauMessage) }
         }
     }
+    aSupprimer?.let { ConfirmerSuppression(it, { aSupprimer = null }) {} }
 }
 
 @Composable
@@ -76,9 +81,9 @@ fun BandeauReseau(r: Reseau) = when (r) {
 }
 
 @Composable
-private fun LigneConversation(l: Ligne, ouvrir: () -> Unit) {
+private fun LigneConversation(l: Ligne, supprimer: (() -> Unit)?, ouvrir: () -> Unit) {
     val c = couleurs
-    Row(Modifier.fillMaxWidth().clickable(onClick = ouvrir).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().combinedClickable(onLongClickLabel = "Supprimer la conversation", onLongClick = supprimer, onClick = ouvrir).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Avatar(l.contact.nom)
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -104,17 +109,19 @@ private fun Resume(l: Ligne) {
     val couleur = if (l.nonLus > 0) c.texte else c.secondaire
     when {
         l.contact.cleChangee || l.contact.etat == EtatContact.SUSPENDU -> Icone(R.drawable.ic_circle_alert, 16.dp, c.erreur)
-        m == null -> Unit
-        m.etat == EtatMessage.NON_CONFIRME || m.etat == EtatMessage.NON_ENVOYE -> Icone(R.drawable.ic_circle_alert, 16.dp, c.erreur)
+        m == null || m.changement.supprime -> Unit
+        m.etat == EtatMessage.NON_ENVOYE || m.changement == Changement.MODIF_ECHEC -> Icone(R.drawable.ic_circle_alert, 16.dp, c.erreur)
         m.etat == EtatMessage.RECU -> Icone(R.drawable.ic_check_check, 16.dp, couleur, "Reçu")
-        m.etat == EtatMessage.ATTENTE || m.etat == EtatMessage.EN_COURS -> Icone(R.drawable.ic_clock, 16.dp, couleur, "En cours d’envoi")
+        m.etat == EtatMessage.ENVOYE || m.etat == EtatMessage.NON_CONFIRME || m.etat == EtatMessage.EN_COURS -> Icone(R.drawable.ic_check, 16.dp, couleur, "Envoyé")
+        m.etat == EtatMessage.ATTENTE -> Icone(R.drawable.ic_clock, 16.dp, couleur, "En cours d’envoi")
         m.genre == Genre.IMAGE -> Icone(R.drawable.ic_image, 16.dp, couleur)
     }
     val texte = when {
         l.contact.cleChangee -> "A changé de téléphone"
         l.contact.etat == EtatContact.SUSPENDU -> "Envoi suspendu"
         m == null -> ""
-        m.etat == EtatMessage.NON_CONFIRME -> "Envoi non confirmé"
+        m.changement == Changement.MODIF_ECHEC -> "Modification non envoyée"
+        m.changement.supprime -> "Message supprimé"
         m.etat == EtatMessage.NON_ENVOYE -> "Message non envoyé"
         m.genre == Genre.TEXTE -> m.texte.replace('\n', ' ')
         m.recu && m.mode == Mode.APERCU -> "Photo reçue en aperçu"

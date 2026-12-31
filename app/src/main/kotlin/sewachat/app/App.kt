@@ -97,6 +97,16 @@ class App : Application(), Destinataire, Evenements {
         }
     }
 
+    override fun ordinaireRecu(expediteur: String, texte: String, fini: () -> Unit) {
+        portee.launch {
+            try {
+                repertoire.international(expediteur)?.let { moteur.recevoirOrdinaire(it, texte) }
+            } finally {
+                fini()
+            }
+        }
+    }
+
     private suspend fun preparerNette() {
         val t = moteur.nettePreparable() ?: return
         val c = base.contact(t.numero)

@@ -16,37 +16,111 @@ abstract class Scenarios {
     private val Banc.contactB get() = a.s.contact(b.numero)!!
     private fun Banc.recusParB() = b.s.messages(a.numero).filter { it.recu }
 
-    @Test fun premierMessageSansRienAccepter() {
+    @Test fun premierMessageSansRienAttendre() {
         val n = banc()
         n.a.moteur.ouvrir(n.b.numero, "B")
         n.attendre(20)
         assertEquals("ouvrir une conversation ne coûte rien", 0, n.a.envoyes)
         assertEquals(2, n.a.moteur.nbSmsTexte(n.contactB, "Bonjour"))
-        val id = n.a.moteur.envoyerTexte(n.b.numero, "Bonjour, le bus arrive à 17 h")!!
-        n.a.moteur.envoyerTexte(n.b.numero, "Prends un parapluie")
-        assertEquals(EtatMessage.ATTENTE, n.a.s.message(id)!!.etat)
+        val id = n.a.moteur.envoyerTexte(n.b.numero, "Bonjour, le bus part à 17 h")!!
         n.attendre(40)
-        assertEquals(setOf("Bonjour, le bus arrive à 17 h", "Prends un parapluie"), n.recusParB().map { it.texte }.toSet())
-        assertEquals(EtatMessage.RECU, n.a.s.message(id)!!.etat)
-        assertEquals("une clé et deux textes", 3, n.a.envoyes)
-        assertEquals("une clé et deux accusés", 3, n.b.envoyes)
+        assertEquals("un SMS ordinaire, plus la clé", 2, n.a.envoyes)
+        assertEquals(EtatMessage.ENVOYE, n.a.s.message(id)!!.etat)
+        val recu = n.recusParB().single()
+        assertEquals("Bonjour, le bus part à 17 h", recu.texte)
+        assertTrue(recu.clair)
+        // Les téléphones se sont reliés seuls : la suite est chiffrée et confirmée.
+        assertTrue(n.contactB.peutEcrire)
         assertEquals(1, n.a.moteur.nbSmsTexte(n.contactB, "Bonjour"))
-        // Dans l'autre sens, tout est déjà en place.
+        val suite = n.a.moteur.envoyerTexte(n.b.numero, "Prends un parapluie")!!
         n.b.moteur.envoyerTexte(n.a.numero, "Merci")
-        n.attendre(20)
-        assertEquals("Merci", n.a.s.messages(n.b.numero).last().texte)
+        n.attendre(30)
+        assertEquals(EtatMessage.RECU, n.a.s.message(suite)!!.etat)
+        assertTrue(!n.recusParB().last().clair && n.recusParB().last().texte == "Prends un parapluie")
+        assertEquals("Merci", n.a.s.messages(n.b.numero).last { it.recu }.texte)
     }
 
-    @Test fun premierContactParUnePhoto() {
+    @Test fun sansSewaChatLesTextesPartent() {
         val n = banc()
-        n.bloques = setOf(Transport.BINAIRE)
+        n.b.sewachat = false
         n.a.moteur.ouvrir(n.b.numero, "B")
-        val image = Random(3).nextBytes(n.a.moteur.budget(n.contactB, Mode.APERCU))
-        n.a.moteur.envoyerImage(n.b.numero, image, Mode.APERCU, Mode.NORMALE)
-        n.attendre(260)
+        val ids = listOf("Salut", "Tu viens ?").map { n.a.moteur.envoyerTexte(n.b.numero, it)!! }
+        n.attendre(600)
+        assertEquals(setOf("Salut", "Tu viens ?"), n.b.smsLisibles.toSet())
+        assertEquals("la clé ne part qu'une fois", 3, n.a.envoyes)
+        assertTrue(ids.all { n.a.s.message(it)!!.etat == EtatMessage.ENVOYE })
+        // Sa réponse, écrite depuis son application SMS, arrive dans la conversation.
+        n.a.moteur.recevoirOrdinaire(n.b.numero, "J'arrive")
+        assertEquals("J'arrive", n.a.s.messages(n.b.numero).last { it.recu }.texte)
+        // Une correction part comme un nouveau SMS.
+        val m = n.a.s.message(ids[1])!!
+        assertTrue(n.a.moteur.parCorrection(n.contactB, m))
+        assertTrue(!n.a.moteur.peutSupprimerPourTous(n.contactB, m))
+        n.a.moteur.corriger(ids[1], "Tu viens demain ?")
+        n.attendre(20)
+        assertEquals("Correction : Tu viens demain ?", n.b.smsLisibles.last())
+        assertEquals(Changement.MODIFIE, n.a.s.message(ids[1])!!.changement)
+        assertEquals("Tu viens demain ?", n.a.s.message(ids[1])!!.texte)
+    }
+
+    @Test fun unInconnuNApparaitPas() {
+        val n = banc()
+        n.a.moteur.recevoirOrdinaire("+237650000009", "Publicité")
+        assertTrue(n.a.s.contacts().isEmpty())
+    }
+
+    @Test fun destinataireSansCredit() {
+        val n = banc()
+        n.b.issue = Issue.REFUSE
+        n.a.moteur.ouvrir(n.b.numero, "B")
+        val texte = n.a.moteur.envoyerTexte(n.b.numero, "Bonjour")!!
+        val octets = Random(3).nextBytes(n.a.moteur.budget(n.contactB, Mode.APERCU))
+        val photo = n.a.moteur.envoyerImage(n.b.numero, octets, Mode.APERCU, null)!!
+        val prevu = 1 + 1 + n.a.moteur.nbSmsImage(n.contactB, Mode.APERCU)
+        n.attendre(300)
+        assertEquals("rien de plus que prévu", prevu, n.a.envoyes)
+        assertEquals(EtatMessage.ENVOYE, n.a.s.message(texte)!!.etat)
+        assertEquals(EtatMessage.NON_CONFIRME, n.a.s.message(photo)!!.etat)
+        val recus = n.recusParB()
+        assertEquals("Bonjour", recus.single { it.genre == Genre.TEXTE }.texte)
+        assertArrayEquals(octets, n.b.s.lireImage(recus.single { it.genre == Genre.IMAGE }.image!!))
+        assertEquals("rien n'est parti de chez lui", 0, n.b.envoyes)
+        // Il recharge et répond : sa clé part avec son message, et les téléphones sont reliés.
+        n.b.issue = Issue.ENVOYE
+        assertEquals(2, n.b.moteur.nbSmsTexte(n.b.s.contact(n.a.numero)!!, "Merci"))
+        n.b.moteur.envoyerTexte(n.a.numero, "Merci")
+        n.attendre(120)
+        assertEquals("Merci", n.a.s.messages(n.b.numero).single { it.recu }.texte)
+        assertTrue(n.contactB.peutEcrire)
+    }
+
+    @Test fun creditEpuiseApresLaLiaison() {
+        val n = banc()
+        n.lier()
+        n.b.issue = Issue.REFUSE
+        n.a.moteur.envoyerTexte(n.b.numero, "Allô")
+        n.a.moteur.envoyerImage(n.b.numero, ByteArray(900) { 5 }, Mode.APERCU, null)
+        n.attendre(300)
+        assertEquals(2, n.recusParB().size)
+        assertTrue(n.a.s.messages(n.b.numero).all { it.etat == EtatMessage.NON_CONFIRME })
+    }
+
+    @Test fun photoSansCle() {
+        val n = banc()
+        // La clé se perd, la photo arrive quand même.
+        n.saboter = { o -> if (Trame.lire(o)?.type == TypeTrame.KEY) ByteArray(1) else o }
+        n.a.moteur.ouvrir(n.b.numero, "B")
+        n.a.moteur.envoyerImage(n.b.numero, ByteArray(900) { 5 }, Mode.APERCU, Mode.NORMALE)
+        n.attendre(15)
+        n.saboter = null
+        n.attendre(60)
         val m = n.recusParB().single()
-        assertArrayEquals(image, n.b.s.lireImage(m.image!!))
-        assertEquals(Mode.APERCU, m.mode)
+        assertTrue(m.clair)
+        assertEquals(Mode.NORMALE, m.modeMax)
+        assertTrue("la photo a suffi à relier les téléphones", n.contactB.peutEcrire && n.b.s.contact(n.a.numero)!!.peutEcrire)
+        n.b.moteur.demanderNette(m.id)
+        n.attendre(20)
+        assertTrue("la version nette peut être demandée", n.a.moteur.nettePreparable() != null)
     }
 
     @Test fun lesDeuxEcriventEnMemeTemps() {
@@ -59,33 +133,117 @@ abstract class Scenarios {
         assertEquals("Tu es là ?", n.recusParB().single().texte)
         assertEquals("Je t'écris", n.a.s.messages(n.b.numero).single { it.recu }.texte)
         assertTrue(n.a.envoyes <= 4 && n.b.envoyes <= 4)
+        assertTrue(n.contactB.peutEcrire)
     }
 
-    @Test fun personneNeRepond() {
+    @Test fun modifierUnTexte() {
         val n = banc()
-        n.bloques = Transport.entries.toSet()
-        n.a.moteur.ouvrir(n.b.numero, "B")
-        val id = n.a.moteur.envoyerTexte(n.b.numero, "Allô")!!
-        n.attendre(1200)
-        assertEquals("une clé par mode d'envoi, puis plus rien", 3, n.a.envoyes)
-        assertTrue(n.a.moteur.sansReponse(n.contactB))
-        assertEquals(EtatMessage.ATTENTE, n.a.s.message(id)!!.etat)
-        n.bloques = emptySet()
-        n.a.moteur.relier(n.b.numero)
-        n.attendre(30)
-        assertEquals("Allô", n.recusParB().single().texte)
-    }
-
-    @Test fun annulationAvantLaReponse() {
-        val n = banc()
-        n.bloques = Transport.entries.toSet()
-        n.a.moteur.ouvrir(n.b.numero, "B")
-        val id = n.a.moteur.envoyerTexte(n.b.numero, "Allô")!!
+        n.lier()
+        val id = n.a.moteur.envoyerTexte(n.b.numero, "Rendez-vous à 15 h")!!
         n.attendre(20)
-        n.a.moteur.annuler(id)
-        n.attendre(600)
-        assertEquals(EtatMessage.ANNULE, n.a.s.message(id)!!.etat)
-        assertEquals("plus de relance sans message à envoyer", 1, n.a.envoyes)
+        assertTrue(!n.a.moteur.parCorrection(n.contactB, n.a.s.message(id)!!))
+        n.a.moteur.corriger(id, "Rendez-vous à 16 h")
+        n.attendre(20)
+        val m = n.recusParB().single()
+        assertEquals("Rendez-vous à 16 h", m.texte)
+        assertEquals(Changement.MODIFIE, m.changement)
+        assertEquals(Changement.MODIFIE, n.a.s.message(id)!!.changement)
+        assertEquals("l'état du message ne change pas", EtatMessage.RECU, n.a.s.message(id)!!.etat)
+        // Effacé chez le destinataire, il ne réapparaît pas.
+        n.b.moteur.supprimerMessage(m.id)
+        n.a.moteur.corriger(id, "Rendez-vous à 17 h")
+        n.attendre(20)
+        assertTrue(n.recusParB().isEmpty())
+    }
+
+    @Test fun modifierAvantLEnvoi() {
+        val n = banc()
+        n.lier()
+        n.a.issue = Issue.PAS_DE_RESEAU
+        val id = n.a.moteur.envoyerTexte(n.b.numero, "Fautte")!!
+        n.attendre(20)
+        n.a.moteur.corriger(id, "Faute")
+        n.a.issue = Issue.ENVOYE
+        n.attendre(20)
+        assertEquals("Faute", n.recusParB().single().texte)
+        assertEquals(Changement.AUCUN, n.a.s.message(id)!!.changement)
+    }
+
+    @Test fun modificationAvantLeMessage() {
+        val n = banc()
+        n.lier()
+        n.perte = 1.0
+        val id = n.a.moteur.envoyerTexte(n.b.numero, "Premier")!!
+        n.attendre(5)
+        n.perte = 0.0
+        n.a.moteur.corriger(id, "Second")
+        n.attendre(200)
+        assertEquals("le premier texte arrive en retard et reste masqué", "Second", n.recusParB().single().texte)
+    }
+
+    @Test fun supprimerPourTous() {
+        val n = banc()
+        n.lier()
+        val texte = n.a.moteur.envoyerTexte(n.b.numero, "Secret")!!
+        val photo = n.a.moteur.envoyerImage(n.b.numero, ByteArray(900) { 5 }, Mode.APERCU, Mode.NORMALE)!!
+        n.attendre(60)
+        val image = n.recusParB().single { it.genre == Genre.IMAGE }.image!!
+        val avant = n.a.envoyes
+        for (id in listOf(texte, photo)) n.a.moteur.supprimerPourTous(id)
+        n.attendre(30)
+        assertEquals("1 SMS par message", avant + 2, n.a.envoyes)
+        for (m in n.recusParB() + n.a.s.messages(n.b.numero)) {
+            assertEquals(Changement.SUPPRIME, m.changement)
+            assertEquals("", m.texte)
+            assertNull(m.image)
+        }
+        assertNull(n.b.s.lireImage(image))
+        // La trace s'efface ensuite de chaque côté.
+        n.a.moteur.supprimerMessage(texte)
+        assertNull(n.a.s.message(texte))
+    }
+
+    @Test fun suppressionRefuseeParLeReseau() {
+        val n = banc()
+        n.lier()
+        val id = n.a.moteur.envoyerTexte(n.b.numero, "Secret")!!
+        n.attendre(20)
+        n.a.issue = Issue.REFUSE
+        n.a.moteur.supprimerPourTous(id)
+        n.attendre(30)
+        assertEquals(Changement.SUPPR_ECHEC, n.a.s.message(id)!!.changement)
+        n.a.issue = Issue.ENVOYE
+        n.a.moteur.supprimerPourTous(id)
+        n.attendre(30)
+        assertEquals(Changement.SUPPRIME, n.recusParB().single().changement)
+    }
+
+    @Test fun supprimerPendantLEnvoi() {
+        val n = banc()
+        n.lier()
+        val id = n.a.moteur.envoyerImage(n.b.numero, ByteArray(4000) { 7 }, Mode.NORMALE, null)!!
+        n.attendre(30)
+        n.a.moteur.supprimerMessage(id)
+        val avant = n.a.envoyes
+        n.attendre(120)
+        assertEquals("un seul SMS pour prévenir", avant + 1, n.a.envoyes)
+        assertTrue(n.recusParB().isEmpty() && n.a.s.messages(n.b.numero).isEmpty())
+    }
+
+    @Test fun faussePhotoNeModifieRien() {
+        val n = banc()
+        n.lier()
+        n.a.moteur.envoyerTexte(n.b.numero, "Vrai")
+        n.attendre(20)
+        val compteur = n.recusParB().single().compteur
+        // Un tiers imite une suppression, sans chiffrement.
+        val clair = ByteArray(Transport.BINAIRE.capacite - TAILLE_CODE)
+        clair[0] = 6
+        clair[2] = 2
+        clair[4] = compteur.toByte()
+        val bloc = Lien.ouvert.sceller(TypeTrame.IMG_CLAIR, 40, 1, clair)
+        n.b.moteur.recevoir(n.a.numero, Transport.BINAIRE, Trame(TypeTrame.IMG_CLAIR, 40, 0, 1, bloc).octets())
+        assertEquals("Vrai", n.recusParB().single().texte)
     }
 
     @Test fun texteLongDansLesTroisTransports() {
@@ -267,10 +425,17 @@ abstract class Scenarios {
         val n = banc()
         n.bloques = setOf(Transport.BINAIRE)
         n.a.moteur.ouvrir(n.b.numero, "B")
-        n.a.moteur.envoyerTexte(n.b.numero, "Par le secours")
+        n.a.moteur.envoyerTexte(n.b.numero, "Ordinaire")
         n.attendre(200)
+        assertTrue("le texte est lisible dans l'application SMS", "Ordinaire" in n.b.smsLisibles)
+        assertTrue(!n.contactB.peutEcrire)
+        // « Vérifier à nouveau » essaie le mode suivant.
+        n.a.moteur.relier(n.b.numero)
+        n.attendre(30)
         assertEquals(Transport.UNICODE, n.contactB.transport)
-        assertEquals("Par le secours", n.recusParB().single().texte)
+        n.a.moteur.envoyerTexte(n.b.numero, "Par le secours")
+        n.attendre(30)
+        assertEquals("Par le secours", n.recusParB().last().texte)
     }
 
     @Test fun smsModifieRejete() {

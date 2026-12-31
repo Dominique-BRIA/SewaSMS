@@ -216,13 +216,13 @@ fun Vide(@DrawableRes icone: Int, texte: String, modifier: Modifier = Modifier) 
 }
 
 @Composable
-fun Confirmation(titre: String, texte: String, oui: String, non: String, fermer: () -> Unit, action: () -> Unit) {
+fun Confirmation(titre: String, texte: String, oui: String, non: String, fermer: () -> Unit, efface: Boolean = true, action: () -> Unit) {
     val c = couleurs
     AlertDialog(
         fermer, shape = RoundedCornerShape(Rayon.bulle), containerColor = c.surface, titleContentColor = c.texte, textContentColor = c.secondaire,
         title = { Text(titre, style = Style.titre) }, text = { Text(texte, style = Style.normal) },
         confirmButton = {
-            BoutonLien(oui, couleur = c.erreur) {
+            BoutonLien(oui, couleur = if (efface) c.erreur else c.actionTexte) {
                 fermer()
                 action()
             }

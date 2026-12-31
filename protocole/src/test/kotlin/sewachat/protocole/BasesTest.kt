@@ -53,6 +53,15 @@ class BasesTest {
         assertEquals(listOf(8, 17, 34, 67), Mode.entries.map { it.k + Parite.optimale(it.k, 0.03) })
     }
 
+    @Test fun smsOrdinaires() {
+        assertEquals(1, SmsOrdinaire.nombre("Où es-tu ? À bientôt".replace("À", "A").replace("ô", "o")))
+        assertEquals(1, SmsOrdinaire.nombre("é".repeat(160)))
+        assertEquals(2, SmsOrdinaire.nombre("é".repeat(161)))
+        assertEquals("un ê fait passer à 70 caractères", 2, SmsOrdinaire.nombre("ê".repeat(71)))
+        assertEquals(1, SmsOrdinaire.nombre("€".repeat(80)))
+        assertEquals(2, SmsOrdinaire.nombre("€".repeat(81)))
+    }
+
     @Test fun compteurComplet() {
         val m = Moteur(StockageMemoire(), Cles.nouvelles(), { 0 })
         assertEquals(65537L, m.completer(1, 65535))

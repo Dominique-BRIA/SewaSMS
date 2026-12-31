@@ -9,7 +9,10 @@ enum class TypeTrame(val code: Int, val tailleFixe: Int?) {
     KEY(6, 36),
     END(7, TAILLE_CODE),
     TEST(8, null),
-    BILAN(9, Bilan.TAILLE + TAILLE_CODE);
+    BILAN(9, Bilan.TAILLE + TAILLE_CODE),
+
+    /** Une photo non chiffrée, pour un téléphone dont on n'a pas encore la clé. */
+    IMG_CLAIR(10, null);
 
     companion object {
         fun de(code: Int) = entries.firstOrNull { it.code == code }

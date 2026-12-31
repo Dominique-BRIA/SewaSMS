@@ -104,7 +104,7 @@ fun EcranNouveauMessage(n: Navigation) {
                 Text(if (recherche.isBlank()) "Aucun contact. Tapez le numéro de votre correspondant." else "Aucun contact trouvé. Tapez un numéro complet.", Modifier.padding(16.dp), style = Style.normal, color = couleurs.secondaire)
             }
             item(key = "aide") {
-                Text("Votre correspondant doit aussi avoir SewaChat, sinon il ne reçoit rien de lisible.", Modifier.padding(16.dp), style = Style.petit, color = couleurs.secondaire)
+                Text("Sans SewaChat, votre correspondant reçoit vos textes en SMS ordinaires, mais il ne voit pas vos photos.", Modifier.padding(16.dp), style = Style.petit, color = couleurs.secondaire)
             }
         }
     }
@@ -197,7 +197,7 @@ fun EcranFiche(n: Navigation, numero: String) {
                     }
                 }
                 Text(
-                    "Essayez un mode de secours si vos messages restent « Non confirmés ». Les SMS de ces modes apparaissent aussi, illisibles, dans l’application SMS ${avec("de", qui)}.",
+                    "Essayez un mode de secours si vos messages n’arrivent pas. Les SMS de ces modes apparaissent aussi, illisibles, dans l’application SMS ${avec("de", qui)}.",
                     Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), style = Style.petit, color = couleurs.secondaire,
                 )
                 BoutonLien("Trouver le meilleur mode", Modifier.padding(start = 8.dp), R.drawable.ic_gauge) { n.aller(Ecran.Performances) }
