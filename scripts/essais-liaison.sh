@@ -28,7 +28,7 @@ preparer 5554 & p=$!
 preparer 5556; q=$?
 wait $p && [ $q = 0 ] || exit 1
 sleep 15
-P=com.dominiquebria.sewachat
+P=com.sewa.sms
 A=+237699000001
 B=+237677000002
 relayer() { # port de départ, port d'arrivée

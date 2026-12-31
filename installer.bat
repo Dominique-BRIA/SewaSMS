@@ -54,7 +54,7 @@ function Install-SewaSMS {
             'Sur un Xiaomi, activez aussi « Installer via USB » dans les options pour les développeurs.'
         } else {
             'SewaSMS est installé.'
-            & $adb -s $t shell am start -n com.dominiquebria.sewachat/sewachat.app.MainActivity | Out-Null
+            & $adb -s $t shell am start -n com.sewa.sms/sewachat.app.MainActivity | Out-Null
         }
     }
 }

@@ -27,9 +27,9 @@ adb install -r apk/app-debug.apk
 adb install -r apk/app-androidTest.apk
 lancer sewachat.codec.test
 adb logcat -d -s CodecTest | tail -20
-lancer com.dominiquebria.sewachat.test
+lancer com.sewa.sms.test
 mkdir -p rapports
-adb pull /sdcard/Android/data/com.dominiquebria.sewachat/files/ecrans rapports/ || true
+adb pull /sdcard/Android/data/com.sewa.sms/files/ecrans rapports/ || true
 adb logcat -d > rapports/journal.txt
 bash scripts/essai-apk-publie.sh || code=1
 exit $code

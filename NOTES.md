@@ -1,17 +1,19 @@
-SewaSMS reçoit maintenant **tous vos SMS** et peut devenir l'application SMS de votre téléphone.
+SewaSMS 2.0.0 apporte **l'entraide** : quand vous n'avez plus de crédit SMS, le téléphone d'un proche envoie votre message à votre place.
 
 **Ce qui change**
-- **Tous les SMS s'affichent**, même ceux de l'opérateur, de la banque ou d'un inconnu.
-- **Application SMS du téléphone** : SewaSMS vous le propose dans la liste des conversations et dans les paramètres. Vos SMS actuels sont repris, et supprimer un message l'efface aussi du téléphone.
-- **Photos et voix vers un contact sans crédit SMS** : elles arrivent maintenant, même si son téléphone n'a jamais pu répondre.
-- Un message chiffré que votre téléphone ne peut pas ouvrir est signalé, au lieu d'être ignoré.
-- « Envoyer un SMS » depuis une autre application, ou depuis un appel entrant, fonctionne avec SewaSMS.
+- **Demander à l'entraide** : le bouton apparaît sous un message qui n'est pas parti. Votre famille (Sewa) est sollicitée d'abord, puis des volontaires.
+- **Aider les autres** : 50 SMS par jour, 70 au plus. Votre téléphone les envoie seul, et vous ne voyez ni les noms, ni les numéros, ni les messages.
+- **Envoi par Internet** entre membres d'une même famille (Sewa) qui sont tous les deux connectés : aucun SMS n'est utilisé.
+- **Signaler et bloquer** un contact, depuis la conversation.
 
-Cette version contient aussi les nouveautés de la 1.3.0 : nouveau nom, nouvelle interface et messages vocaux.
+**Installer cette version**
+L'application a changé d'identifiant : Android la considère comme une nouvelle application.
+1. Désinstallez l'ancienne version de SewaSMS ou de SewaChat. **Ses conversations sont effacées.**
+2. Installez celle-ci sur les deux téléphones, puis écrivez-vous une première fois.
 
-**Mettre à jour** : installez cette version sur les deux téléphones, par-dessus l'ancienne. Vos conversations sont gardées. L'installation par câble est expliquée dans le [mode d'emploi](https://github.com/Dominique-BRIA/SewaSMS#installer).
+L'installation par câble est expliquée dans le [mode d'emploi](https://github.com/Dominique-BRIA/SewaSMS#installer).
 
 **À savoir**
-- SewaSMS n'ouvre pas les MMS. S'il est l'application SMS du téléphone, il signale seulement leur arrivée.
-- Vers un contact dont le téléphone n'a jamais répondu, les photos et les voix utilisent des SMS qui s'affichent aussi, illisibles, dans son application SMS.
-- Les SMS sont facturés par votre opérateur. Le coût est affiché avant chaque envoi.
+- L'entraide s'active dans Paramètres. Elle demande Internet et vérifie votre numéro avec un SMS de votre forfait.
+- Pour aider, SewaSMS doit être l'application SMS du téléphone. Les SMS partent de votre forfait et le destinataire voit votre numéro.
+- Seul le destinataire peut lire un message confié à l'entraide.

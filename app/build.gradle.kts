@@ -16,7 +16,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.dominiquebria.sewachat"
+        applicationId = "com.sewa.sms"
         minSdk = 26
         targetSdk = 35
         versionCode = 6

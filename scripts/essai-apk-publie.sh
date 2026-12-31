@@ -2,14 +2,14 @@
 # Installe l'APK qui sera publié et le parcourt au doigt : démarrage, paramètres, mesure du téléphone.
 # La mesure passe par la compression des photos et par le calcul du code, les deux parties qu'une optimisation pourrait casser.
 set -uo pipefail
-P=com.dominiquebria.sewachat
+P=com.sewa.sms
 adb uninstall $P.test > /dev/null
 adb uninstall $P > /dev/null
 adb install -g apk/SewaSMS.apk || exit 1
 adb logcat -c
 lire() { adb shell uiautomator dump /sdcard/vue.xml > /dev/null 2>&1; adb shell cat /sdcard/vue.xml; }
 toucher() { # texte ou description
-  for _ in $(seq 15); do
+  for i in $(seq 15); do
     c=$(lire | python3 -c '
 import re, sys
 for n in re.findall(r"<node [^>]*>", sys.stdin.read()):
@@ -19,6 +19,8 @@ for n in re.findall(r"<node [^>]*>", sys.stdin.read()):
         break' "$1")
     [ -n "$c" ] && { adb shell input tap $c; echo "Touché : $1"; return 0; }
     sleep 2
+    # Peut-être plus bas.
+    [ $((i % 4)) = 0 ] && adb shell input swipe 500 1600 500 900 300
   done
   echo "Introuvable : $1"; lire | grep -o 'text="[^"]*"' | sort -u; adb logcat -d -b crash | tail -40; return 1
 }
