@@ -9,8 +9,8 @@ lancer() { # paquet, lanceur
 adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
-# Le lanceur du téléphone virtuel se bloque parfois et sa fenêtre d'erreur masque SewaChat : on l'arrête alors.
-# Lui seul est visé : un blocage de SewaChat doit faire échouer les essais.
+# Le lanceur du téléphone virtuel se bloque parfois et sa fenêtre d'erreur masque SewaSmS : on l'arrête alors.
+# Lui seul est visé : un blocage de SewaSmS doit faire échouer les essais.
 surveiller() {
   local lanceur=com.google.android.apps.nexuslauncher
   while sleep 2; do

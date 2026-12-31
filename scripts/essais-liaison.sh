@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Démarre deux téléphones virtuels et fait échanger des SMS à SewaChat.
+# Démarre deux téléphones virtuels et fait échanger des SMS à SewaSmS.
 # Les émulateurs ne se transmettent pas leurs SMS : le script prend chaque SMS confié
 # au modem du premier et le remet au modem du second.
 set -uo pipefail
@@ -68,7 +68,7 @@ done
 echo "=== relais"; sort rapports/relais.txt | uniq -c | head -40
 for port in 5554 5556; do
   adb -s "emulator-$port" logcat -d -b main,system,crash,radio > "rapports/journal-$port.txt"
-  echo "=== $port"; grep -E " (Liaison|SewaChat) *:" "rapports/journal-$port.txt" | cut -c1-300 | tail -60
+  echo "=== $port"; grep -E " (Liaison|SewaSmS) *:" "rapports/journal-$port.txt" | cut -c1-300 | tail -60
 done
 codes=$(grep -h "Liaison *: CODE \[" rapports/journal-*.txt | sed "s/.*CODE//" | sort -u | wc -l)
 [ "$codes" = 1 ] || { echo "Les codes de vérification diffèrent ou manquent ($codes)"; code=1; }

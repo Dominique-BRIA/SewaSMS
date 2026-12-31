@@ -1,13 +1,13 @@
-<# : Installe SewaChat par USB. Double-cliquez sur ce fichier.
+<# : Installe SewaSmS par USB. Double-cliquez sur ce fichier.
 @echo off
-title SewaChat
+title SewaSmS
 set "FICHIER=%~f0"
 powershell -NoProfile -ExecutionPolicy Bypass -Command "Invoke-Expression ([IO.File]::ReadAllText($env:FICHIER, [Text.Encoding]::UTF8))"
 echo.
 if not defined SANS_PAUSE pause
 exit /b
 #>
-# Installe la dernière version de SewaChat sur chaque téléphone branché.
+# Installe la dernière version de SewaSmS sur chaque téléphone branché.
 $ProgressPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -16,7 +16,7 @@ function Get-Telephones($adb, $etat) {
     & $adb devices | Select-Object -Skip 1 | Where-Object { $_ -match "\t$etat" } | ForEach-Object { ($_ -split "\t")[0] }
 }
 
-function Install-SewaChat {
+function Install-SewaSmS {
     $dossier = Split-Path $env:FICHIER
     $adb = @("$env:ANDROID_HOME\platform-tools\adb.exe", "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe", 'D:\Android\sdk\platform-tools\adb.exe', "$dossier\platform-tools\adb.exe") |
         Where-Object { Test-Path -LiteralPath $_ -ErrorAction SilentlyContinue } | Select-Object -First 1
@@ -41,9 +41,9 @@ function Install-SewaChat {
     }
     if (-not $prets.Count) { "Aucun téléphone n'est prêt. Vérifiez le câble, puis relancez ce fichier."; return }
 
-    'Téléchargement de SewaChat'
-    $apk = Join-Path $env:TEMP 'SewaChat.apk'
-    try { Invoke-WebRequest 'https://github.com/Dominique-BRIA/SewaSMS/releases/latest/download/SewaChat.apk' -OutFile $apk -UseBasicParsing }
+    'Téléchargement de SewaSmS'
+    $apk = Join-Path $env:TEMP 'SewaSmS.apk'
+    try { Invoke-WebRequest 'https://github.com/Dominique-BRIA/SewaSmS/releases/latest/download/SewaSmS.apk' -OutFile $apk -UseBasicParsing }
     catch { 'Le téléchargement a échoué. Vérifiez la connexion Internet, puis relancez ce fichier.'; return }
 
     foreach ($t in $prets) {
@@ -53,9 +53,9 @@ function Install-SewaChat {
             "L'installation a échoué. Le message ci-dessus en donne la raison."
             'Sur un Xiaomi, activez aussi « Installer via USB » dans les options pour les développeurs.'
         } else {
-            'SewaChat est installé.'
+            'SewaSmS est installé.'
             & $adb -s $t shell am start -n com.dominiquebria.sewachat/sewachat.app.MainActivity | Out-Null
         }
     }
 }
-Install-SewaChat
+Install-SewaSmS

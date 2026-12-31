@@ -34,7 +34,7 @@ class MainActivity : ComponentActivity() {
                 val s = if (barresSombres) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
                 enableEdgeToEdge(s, s)
             }
-            ThemeSewaChat(sombre) {
+            ThemeSewaSmS(sombre) {
                 Box(Modifier.fillMaxSize().background(couleurs.fond)) {
                     if (!autorise.value) PremiereOuverture { verifier() } else Contenu(app.navigation)
                 }

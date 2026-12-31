@@ -37,10 +37,10 @@ fun PremiereOuverture(verifier: () -> Unit) {
     }
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 24.dp)) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 72.dp, bottom = 16.dp)) {
-            Text("SewaChat", Modifier.semantics { heading() }, style = Style.grand, color = couleurs.texte)
+            Text("SewaSmS", Modifier.semantics { heading() }, style = Style.grand, color = couleurs.texte)
             Text("Des messages et des photos par SMS, sans Internet.", Modifier.padding(top = 8.dp, bottom = 40.dp), style = Style.normal, color = couleurs.texte)
             if (refuse) {
-                Text("Sans cet accès, SewaChat ne peut rien envoyer ni recevoir.", style = Style.fort, color = couleurs.texte)
+                Text("Sans cet accès, SewaSmS ne peut rien envoyer ni recevoir.", style = Style.fort, color = couleurs.texte)
                 Text(
                     "Dans les réglages, ouvrez « Autorisations », puis « SMS ».",
                     Modifier.padding(top = 8.dp), style = Style.normal, color = couleurs.secondaire,
@@ -51,7 +51,7 @@ fun PremiereOuverture(verifier: () -> Unit) {
                 )
             } else {
                 Point(R.drawable.ic_message_square, "Des SMS de votre forfait", "Leur nombre est affiché avant chaque envoi.")
-                Point(R.drawable.ic_users, "À deux", "Votre correspondant doit aussi avoir SewaChat.")
+                Point(R.drawable.ic_users, "À deux", "Votre correspondant doit aussi avoir SewaSmS.")
                 Point(R.drawable.ic_smartphone, "Votre application SMS ne change pas", "Vos SMS habituels y restent.")
             }
         }

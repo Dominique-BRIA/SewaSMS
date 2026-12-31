@@ -47,14 +47,14 @@ class Photos(private val contexte: Context, private val base: BaseSqlite) {
 
     /** Enregistre la photo dans la galerie. */
     fun exporter(b: Bitmap): Boolean = runCatching {
-        val nom = "SewaChat-${System.currentTimeMillis()}.jpg"
+        val nom = "SewaSmS-${System.currentTimeMillis()}.jpg"
         val v = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, nom)
             put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-            if (Build.VERSION.SDK_INT >= 29) put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/SewaChat")
+            if (Build.VERSION.SDK_INT >= 29) put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/SewaSmS")
             else {
                 @Suppress("DEPRECATION")
-                val d = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "SewaChat").apply { mkdirs() }
+                val d = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "SewaSmS").apply { mkdirs() }
                 @Suppress("DEPRECATION") put(MediaStore.Images.Media.DATA, File(d, nom).path)
             }
         }

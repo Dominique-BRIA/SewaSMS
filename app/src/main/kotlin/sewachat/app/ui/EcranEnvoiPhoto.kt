@@ -126,7 +126,7 @@ fun EcranEnvoiPhoto(n: Navigation, numero: String, uri: Uri) {
             "Envoyer $cout", Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp), R.drawable.ic_send_horizontal, actif = prete != null && c.peutComposer,
         ) { if (c.peutEcrire) envoyer() else avertir = true }
         if (avertir) Confirmation(
-            "Envoyer la photo", "$qui ne verra cette photo que si SewaChat est installé sur son téléphone. Elle part sans chiffrement.",
+            "Envoyer la photo", "$qui ne verra cette photo que si SewaSmS est installé sur son téléphone. Elle part sans chiffrement.",
             "Envoyer quand même, $cout", "Annuler", { avertir = false }, efface = false,
         ) { envoyer() }
     }

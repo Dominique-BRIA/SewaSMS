@@ -58,7 +58,7 @@ fun estSombre(t: Theme) = when (t) {
 }
 
 @Composable
-fun ThemeSewaChat(sombre: Boolean, contenu: @Composable () -> Unit) {
+fun ThemeSewaSmS(sombre: Boolean, contenu: @Composable () -> Unit) {
     val c = if (sombre) Sombre else Clair
     val base = if (sombre) darkColorScheme() else lightColorScheme()
     // Aucun composant ne doit retomber sur les couleurs par défaut de Material.

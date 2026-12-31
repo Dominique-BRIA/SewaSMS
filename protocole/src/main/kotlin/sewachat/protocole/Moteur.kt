@@ -4,7 +4,7 @@ import java.nio.ByteBuffer
 import kotlin.random.Random
 
 /**
- * Le cœur de SewaChat : décide quoi envoyer, quoi redemander et quoi afficher.
+ * Le cœur de SewaSmS : décide quoi envoyer, quoi redemander et quoi afficher.
  * Il ne connaît ni Android ni l'heure : tout passe par [s], [horloge] et [evenements].
  */
 class Moteur(
@@ -131,7 +131,7 @@ class Moteur(
         if (t.etat == EtatTransfert.ENVOI || t.etat == EtatTransfert.A_PREPARER) abandonner(t)
     }
 
-    /** L'autre téléphone doit avoir SewaChat, et avoir reçu ce message par SewaChat. */
+    /** L'autre téléphone doit avoir SewaSmS, et avoir reçu ce message par SewaSmS. */
     fun peutSupprimerPourTous(c: Contact, m: Message) = !m.recu && c.pret && !m.ordinaire &&
         (!m.changement.supprime || m.changement.echec) && m.etat in listOf(EtatMessage.EN_COURS, EtatMessage.RECU, EtatMessage.NON_CONFIRME)
 
@@ -239,7 +239,7 @@ class Moteur(
         expedierEnAttente(numero)
     }
 
-    /** L'autre téléphone a SewaChat, mais nous n'avons pas sa clé : on lui envoie la nôtre, il répondra par la sienne. */
+    /** L'autre téléphone a SewaSmS, mais nous n'avons pas sa clé : on lui envoie la nôtre, il répondra par la sienne. */
     private fun demanderCle(numero: String, transport: Transport, nom: String) {
         val c = s.contact(numero) ?: Contact(numero, nom, EtatContact.NOUVEAU)
         val permis = c.etat == EtatContact.NOUVEAU || c.etat == EtatContact.ATTENTE && c.dateCle != 0L && horloge() - c.dateCle > 2 * MINUTE
@@ -491,7 +491,7 @@ class Moteur(
         val c = s.contact(numero) ?: Contact(numero, nomInconnu(numero), EtatContact.NOUVEAU).also { s.enregistrer(it) }
         if (c.etat == EtatContact.SUSPENDU) return
         recevoirFragment(c, Lien.ouvert, transport, t)
-        // Sa clé s'est perdue : ce qu'il vient d'envoyer prouve qu'il a SewaChat.
+        // Sa clé s'est perdue : ce qu'il vient d'envoyer prouve qu'il a SewaSmS.
         if (!c.peutEcrire && s.transfert(numero, false, completer(t.tid, c.compteurReception))?.etat == EtatTransfert.TERMINE) demanderCle(numero, transport, c.nom)
     }
 

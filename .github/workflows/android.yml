@@ -88,17 +88,17 @@ jobs:
       - name: Rassembler les APK
         run: |
           mkdir apk
-          cp app/build/outputs/apk/release/app-release.apk apk/SewaChat.apk
+          cp app/build/outputs/apk/release/app-release.apk apk/SewaSmS.apk
           cp app/build/outputs/apk/debug/app-debug.apk apk/
           cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk apk/app-androidTest.apk
           cp codec/build/outputs/apk/androidTest/debug/codec-debug-androidTest.apk apk/codec-androidTest.apk
           ls -l apk
-          "$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)/apksigner" verify --print-certs apk/SewaChat.apk
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)/apksigner" verify --print-certs apk/SewaSmS.apk
 
       - uses: actions/upload-artifact@v6
         with:
-          name: SewaChat-apk
-          path: apk/SewaChat.apk
+          name: SewaSmS-apk
+          path: apk/SewaSmS.apk
           retention-days: 30
 
       - uses: actions/upload-artifact@v6
@@ -181,12 +181,12 @@ jobs:
 
       - uses: actions/download-artifact@v6
         with:
-          name: SewaChat-apk
+          name: SewaSmS-apk
 
       - uses: softprops/action-gh-release@v2
         with:
           files: |
-            SewaChat.apk
+            SewaSmS.apk
             installer.bat
-          name: SewaChat ${{ github.ref_name }}
+          name: SewaSmS ${{ github.ref_name }}
           body_path: NOTES.md

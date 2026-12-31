@@ -38,7 +38,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        q: [origine, 0, 3, 6, 9, 12, 15]
+        q: [origine, 0, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v6

@@ -28,7 +28,7 @@ class Notifications(private val c: Context) {
     )
 
     fun envoi(): Notification = Notification.Builder(c, "envoi").setSmallIcon(R.drawable.ic_message_square)
-        .setContentTitle("SewaChat échange des SMS").setContentIntent(ouvrir(null)).setOngoing(true).build()
+        .setContentTitle("SewaSmS échange des SMS").setContentIntent(ouvrir(null)).setOngoing(true).build()
 
     fun cleChangee(k: Contact) = afficher(k, "A changé de téléphone. Ouvrez pour continuer.")
 

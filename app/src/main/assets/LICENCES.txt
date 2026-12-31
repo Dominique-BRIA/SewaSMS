@@ -1,4 +1,4 @@
-SewaChat contient les composants suivants.
+SewaSmS contient les composants suivants.
 
 === libaom 3.12.1, codec AV1 (https://aomedia.googlesource.com/aom) ===
 

@@ -45,7 +45,7 @@ fun EcranConversations(n: Navigation) {
     val reseau by app.pompe.reseau.collectAsStateWithLifecycle()
 
     Column(Modifier.fillMaxSize()) {
-        Barre("SewaChat", retour = null) { BoutonIcone(R.drawable.ic_settings, "Paramètres") { n.aller(Ecran.Parametres) } }
+        Barre("SewaSmS", retour = null) { BoutonIcone(R.drawable.ic_settings, "Paramètres") { n.aller(Ecran.Parametres) } }
         BandeauReseau(reseau)
         Box(Modifier.weight(1f).navigationBarsPadding().imePadding()) {
             val toutes = lignes

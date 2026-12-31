@@ -17,7 +17,7 @@ import javax.crypto.spec.GCMParameterSpec
 enum class Theme(val libelle: String) { TELEPHONE("Comme le téléphone"), CLAIR("Clair"), SOMBRE("Sombre") }
 
 /** [q] : le réglage du codec ; [octetsParSeconde] : la taille moyenne mesurée, pour estimer le coût pendant l'enregistrement. */
-enum class QualiteVoix(val libelle: String, val q: Int, val octetsParSeconde: Int) { NORMALE("Normale", 4, 180), ECONOMIQUE("Économique", 9, 100) }
+enum class QualiteVoix(val libelle: String, val q: Int, val octetsParSeconde: Int) { NORMALE("Normale", 3, 175), ECONOMIQUE("Économique", 5, 125) }
 
 data class Choix(val qualite: Mode, val nette: Boolean, val theme: Theme, val texteNotifie: Boolean, val voix: QualiteVoix)
 

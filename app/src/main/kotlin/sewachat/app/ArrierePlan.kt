@@ -29,7 +29,7 @@ class ServiceEnvoi : Service() {
             val type = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0
             ServiceCompat.startForeground(this, Notifications.ENVOI, app.notifications.envoi(), type)
         } catch (e: IllegalStateException) {
-            Log.w("SewaChat", "Service refusé", e)
+            Log.w("SewaSmS", "Service refusé", e)
             TacheEnvoi.programmer(this)
             stopSelf()
             return START_NOT_STICKY

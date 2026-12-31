@@ -113,12 +113,12 @@ fun EcranParametres(n: Navigation) {
             Carte { LigneOuvrir("Mesurer les performances", "Vitesse du téléphone et qualité de la liaison SMS") { n.aller(Ecran.Performances) } }
             Titre("Arrière-plan")
             Carte {
-                if (libre) Text("SewaChat peut recevoir et envoyer quand l’écran est éteint.", Modifier.padding(16.dp), style = Style.moyen, color = couleurs.texte)
+                if (libre) Text("SewaSmS peut recevoir et envoyer quand l’écran est éteint.", Modifier.padding(16.dp), style = Style.moyen, color = couleurs.texte)
                 else LigneOuvrir("Autoriser l’activité en arrière-plan", "Pour terminer les envois quand l’écran est éteint") {
                     runCatching { contexte.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${contexte.packageName}"))) }
                 }
             }
-            Text("SewaChat ${BuildConfig.VERSION_NAME}\nDominique BRIA", Modifier.fillMaxWidth().padding(top = 24.dp), style = Style.petit, color = couleurs.secondaire, textAlign = TextAlign.Center)
+            Text("SewaSmS ${BuildConfig.VERSION_NAME}\nDominique BRIA", Modifier.fillMaxWidth().padding(top = 24.dp), style = Style.petit, color = couleurs.secondaire, textAlign = TextAlign.Center)
         }
     }
 }
@@ -182,7 +182,7 @@ fun EcranPerformances(n: Navigation) {
             else Carte {
                 Column(Modifier.padding(vertical = 16.dp)) {
                     Text(
-                        "Envoie des SMS numérotés par les trois modes d’envoi, puis reçoit un bilan. L’autre téléphone doit être allumé et avoir SewaChat. Le bilan lui coûte 3 SMS au plus.",
+                        "Envoie des SMS numérotés par les trois modes d’envoi, puis reçoit un bilan. L’autre téléphone doit être allumé et avoir SewaSmS. Le bilan lui coûte 3 SMS au plus.",
                         Modifier.padding(horizontal = 16.dp), style = Style.moyen, color = couleurs.secondaire,
                     )
                     val liste = contacts
@@ -291,7 +291,7 @@ private fun Resultat(m: Mesure, nom: String) {
 
 /** Sans nom ni numéro : le résultat peut être partagé tel quel. */
 private fun rapport(m: Mesure, b: Bilan) = buildString {
-    appendLine("SewaChat ${BuildConfig.VERSION_NAME}, mesure du ${jour(m.date).lowercase()} à ${heure(m.date)}, ${b.parMode} SMS par mode")
+    appendLine("SewaSmS ${BuildConfig.VERSION_NAME}, mesure du ${jour(m.date).lowercase()} à ${heure(m.date)}, ${b.parMode} SMS par mode")
     for (t in Transport.entries) {
         val l = b.lignes[t.ordinal]
         appendLine("${t.libelle} : ${l.intacts} intacts, ${l.recus} reçus, pertes ${pourcent(b.pertes(t))}, délai moyen ${l.delaiMoyen} s, délai max ${l.delaiMax} s, pertes à la suite ${l.rafaleMax}, désordre ${l.desordre}")

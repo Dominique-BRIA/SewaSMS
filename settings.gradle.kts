@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "SewaChat"
+rootProject.name = "SewaSmS"
 include(":protocole", ":codec", ":transport", ":app")

@@ -9,14 +9,14 @@ import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Rule
 import org.junit.Test
 import sewachat.app.ui.PremiereOuverture
-import sewachat.app.ui.ThemeSewaChat
+import sewachat.app.ui.ThemeSewaSmS
 import java.io.File
 
 class PremiereOuvertureTest {
     @get:Rule val ecran = createAndroidComposeRule<ComponentActivity>()
 
     @Test fun demandeDAutorisation() {
-        ecran.setContent { ThemeSewaChat(false) { PremiereOuverture {} } }
+        ecran.setContent { ThemeSewaSmS(false) { PremiereOuverture {} } }
         ecran.onNodeWithText("Autoriser les SMS").assertIsDisplayed()
         val i = InstrumentationRegistry.getInstrumentation()
         Thread.sleep(700)

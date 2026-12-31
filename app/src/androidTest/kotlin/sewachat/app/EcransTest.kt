@@ -68,7 +68,7 @@ class EcransTest {
         b.enregistrer(Contact(estelle, "Estelle Fotso", EtatContact.VERIFIE, clePublique = cle))
         b.enregistrer(Contact(junior, "Junior Mbarga", EtatContact.NON_VERIFIE, clePublique = cle))
         b.enregistrer(Contact(maman, "Maman", EtatContact.NON_VERIFIE, clePublique = cle))
-        // Paul et Aline n'ont pas SewaChat, ou pas encore répondu.
+        // Paul et Aline n'ont pas SewaSmS, ou pas encore répondu.
         b.enregistrer(Contact(paul, "Paul Essomba", EtatContact.ATTENTE, dateCle = t, nbCles = 1))
         b.enregistrer(Contact(aline, "Aline Ngo", EtatContact.ATTENTE, dateCle = t - 86_400_000, nbCles = 3))
         val apercu = b.ecrireImage(Codec.encoder(photo, 1005)!!)

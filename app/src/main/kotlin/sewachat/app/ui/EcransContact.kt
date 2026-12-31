@@ -91,7 +91,7 @@ fun EcranNouveauMessage(n: Navigation) {
         if (tout == null) return@Column
         LazyColumn(Modifier.weight(1f).imePadding(), contentPadding = WindowInsets.navigationBars.asPaddingValues()) {
             tape?.let { t -> item(key = "tape") { LigneContact(Repertoire.afficher(t), "Écrire à ce numéro") { ecrire(t, app.repertoire.nom(t) ?: Repertoire.afficher(t)) } } }
-            if (tout.sewachat.isNotEmpty()) item(key = "s") { Titre("Sur SewaChat") }
+            if (tout.sewachat.isNotEmpty()) item(key = "s") { Titre("Sur SewaSmS") }
             items(tout.sewachat, key = { it.numero }) { c -> LigneContact(c.nom, Repertoire.afficher(c.numero)) { n.remplacer(Ecran.Conversation(c.numero)) } }
             if (tout.autres.isNotEmpty()) item(key = "a") { Titre("Autres contacts") }
             items(tout.autres, key = { it.numero }) { f -> LigneContact(f.nom, Repertoire.afficher(f.numero)) { ecrire(f.numero, f.nom) } }
@@ -104,7 +104,7 @@ fun EcranNouveauMessage(n: Navigation) {
                 Text(if (recherche.isBlank()) "Aucun contact. Tapez le numéro de votre correspondant." else "Aucun contact trouvé. Tapez un numéro complet.", Modifier.padding(16.dp), style = Style.normal, color = couleurs.secondaire)
             }
             item(key = "aide") {
-                Text("Sans SewaChat, votre correspondant reçoit vos textes en SMS ordinaires, mais il ne voit pas vos photos.", Modifier.padding(16.dp), style = Style.petit, color = couleurs.secondaire)
+                Text("Sans SewaSmS, votre correspondant reçoit vos textes en SMS ordinaires, mais il ne voit pas vos photos.", Modifier.padding(16.dp), style = Style.petit, color = couleurs.secondaire)
             }
         }
     }
@@ -258,7 +258,7 @@ fun EcranVerification(n: Navigation, numero: String) {
 // ---------------------------------------------------------------------- Photo en plein écran
 
 @Composable
-fun EcranPleinEcran(n: Navigation, idMessage: Long) = ThemeSewaChat(true) {
+fun EcranPleinEcran(n: Navigation, idMessage: Long) = ThemeSewaSmS(true) {
     val app = application
     val contexte = LocalContext.current
     val portee = rememberCoroutineScope()

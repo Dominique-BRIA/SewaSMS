@@ -2,7 +2,7 @@
 <resources>
     <color name="fond">#F7F7F7</color>
     <color name="icone_fond">#1A1A19</color>
-    <style name="Theme.SewaChat" parent="android:Theme.Material.Light.NoActionBar">
+    <style name="Theme.SewaSmS" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/fond</item>
     </style>
 </resources>

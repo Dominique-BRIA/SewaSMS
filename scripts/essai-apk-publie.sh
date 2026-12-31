@@ -5,7 +5,7 @@ set -uo pipefail
 P=com.dominiquebria.sewachat
 adb uninstall $P.test > /dev/null
 adb uninstall $P > /dev/null
-adb install -g apk/SewaChat.apk || exit 1
+adb install -g apk/SewaSmS.apk || exit 1
 adb logcat -c
 lire() { adb shell uiautomator dump /sdcard/vue.xml > /dev/null 2>&1; adb shell cat /sdcard/vue.xml; }
 toucher() { # texte ou description
@@ -28,7 +28,7 @@ sleep 1
 mkdir -p rapports
 adb exec-out screencap -p > rapports/apk-publie.png
 if adb logcat -d -b crash | grep -q "$P"; then adb logcat -d -b crash; exit 1; fi
-# Application fermée, un autre téléphone se présente par SMS : SewaChat se réveille et se relie seul.
+# Application fermée, un autre téléphone se présente par SMS : SewaSmS se réveille et se relie seul.
 adb shell input keyevent KEYCODE_HOME
 sleep 5
 adb shell am kill $P
@@ -38,13 +38,13 @@ echo "Application : [$avant] (vide = arrêtée)"
 [ -z "$avant" ] || exit 1
 adb emu sms send +237699000001 "Sw2:RgAAAAB7z5RjZcGAzv4y0QFxdvQ69KnZXII4WDSQNXZAhsx7aQAAAAA"
 for _ in $(seq 20); do [ -n "$(adb shell pidof $P)" ] && break; sleep 2; done
-[ -n "$(adb shell pidof $P)" ] || { echo "SewaChat ne s'est pas réveillé"; adb logcat -d -b main,radio,crash | grep -iE "sewachat|InboundSms" | tail -40; exit 1; }
+[ -n "$(adb shell pidof $P)" ] || { echo "SewaSmS ne s'est pas réveillé"; adb logcat -d -b main,radio,crash | grep -iE "sewachat|InboundSms" | tail -40; exit 1; }
 sleep 5
 adb shell am start -W -n $P/sewachat.app.MainActivity
 for _ in 1 2 3; do lire | grep -q 'text="Nouveau message"' && break; adb shell input keyevent KEYCODE_BACK; sleep 2; adb shell am start -W -n $P/sewachat.app.MainActivity; done
 toucher "Nouveau message" || exit 1
 for _ in $(seq 10); do
-  if lire | grep -q 'text="Sur SewaChat"'; then
+  if lire | grep -q 'text="Sur SewaSmS"'; then
     adb exec-out screencap -p > rapports/apk-publie-contact.png
     toucher "+237 6 99 00 00 01" || exit 1
     echo "L'APK publié fonctionne"

@@ -84,7 +84,7 @@ class Pompe(
                 }
                 prochaine?.let(reveiller)
             } catch (e: RuntimeException) {
-                Log.e("SewaChat", "Erreur pendant l'envoi", e)
+                Log.e("SewaSmS", "Erreur pendant l'envoi", e)
                 attendre(5_000)
                 continue
             }

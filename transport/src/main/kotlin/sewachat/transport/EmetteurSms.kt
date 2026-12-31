@@ -61,7 +61,7 @@ class EmetteurSms(private val contexte: Context) {
             if (sms.transport == Transport.BINAIRE) m.sendDataMessage(sms.numero, null, Transport.PORT, sms.octets, retour, null)
             else m.sendTextMessage(sms.numero, null, Transport.versTexte(sms.transport, sms.octets), retour, null)
         } catch (e: RuntimeException) {
-            Log.w("SewaChat", "Envoi impossible", e)
+            Log.w("SewaSmS", "Envoi impossible", e)
             attentes.remove(n)
             return if (e is SecurityException) Issue.PAS_DE_RESEAU else Issue.REFUSE
         }
@@ -90,7 +90,7 @@ class EmetteurSms(private val contexte: Context) {
                 else -> Issue.REFUSE
             }
         } catch (e: RuntimeException) {
-            Log.w("SewaChat", "Envoi impossible", e)
+            Log.w("SewaSmS", "Envoi impossible", e)
             return if (e is SecurityException) Issue.PAS_DE_RESEAU else Issue.REFUSE
         } finally {
             attendus.forEach { attentes.remove(it.first) }
@@ -101,7 +101,7 @@ class EmetteurSms(private val contexte: Context) {
         Activity.RESULT_OK -> Issue.ENVOYE
         null, SmsManager.RESULT_ERROR_NO_SERVICE, SmsManager.RESULT_ERROR_RADIO_OFF, SmsManager.RESULT_RADIO_NOT_AVAILABLE,
             SmsManager.RESULT_RIL_RADIO_NOT_AVAILABLE, SmsManager.RESULT_RIL_NETWORK_NOT_READY -> Issue.PAS_DE_RESEAU
-        else -> Issue.REFUSE.also { Log.w("SewaChat", "SMS refusé, code $code") }
+        else -> Issue.REFUSE.also { Log.w("SewaSmS", "SMS refusé, code $code") }
     }
 
     private fun gestionnaire(): SmsManager {
