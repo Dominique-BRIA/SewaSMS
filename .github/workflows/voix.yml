@@ -1,0 +1,71 @@
+name: Mesure de la voix
+
+on:
+  push:
+    branches: ['version-*']
+    paths: ['codec/src/main/cpp/voix/**', 'scripts/mesurer-voix.py', 'scripts/telecharger-opus.sh', '.github/workflows/voix.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: voix-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  moteur:
+    name: Moteur vocal
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash scripts/telecharger-opus.sh
+      - name: Compiler
+        run: |
+          cmake -S codec/src/main/cpp/voix -B b -DESSAI=ON -DCMAKE_BUILD_TYPE=Release && cmake --build b -j4
+          cmake -S codec/src/main/cpp/voix -B s -DESSAI=ON -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-sanitize=shift,alignment -g" && cmake --build s -j4
+      - name: Octets abîmés
+        run: s/essai hasard
+      - uses: actions/upload-artifact@v6
+        with:
+          name: essai
+          path: b/essai
+          retention-days: 3
+
+  francais:
+    name: Français, qualité ${{ matrix.q }}
+    needs: moteur
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        q: [origine, 0, 3, 6, 9, 12, 15]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v6
+        with:
+          name: essai
+          path: b
+      - name: Phrases
+        run: |
+          mkdir f && cd f
+          base=https://huggingface.co/datasets/google/fleurs/resolve/main/data/fr_fr
+          curl -fsSL --retry 5 -O $base/test.tsv
+          curl -fsSL --retry 5 $base/audio/test.tar.gz | tar xz
+          for w in $(ls test | head -400); do echo "$w"; done | head -3
+          file test/$(ls test | head -1)
+      - run: pip install -q faster-whisper
+      - name: Taille et vitesse
+        if: matrix.q == '6'
+        run: |
+          chmod +x b/essai
+          b/essai mesure f/test/$(ls f/test | head -1)
+      - name: Compréhension
+        run: |
+          chmod +x b/essai
+          python scripts/mesurer-voix.py b/essai f ${{ matrix.q }} sons
+          mkdir -p sons/origine && if [ "${{ matrix.q }}" = origine ]; then cp $(ls -d f/test/*.wav | head -4) sons/origine/; fi
+      - uses: actions/upload-artifact@v6
+        with:
+          name: sons-${{ matrix.q }}
+          path: sons
+          retention-days: 7
