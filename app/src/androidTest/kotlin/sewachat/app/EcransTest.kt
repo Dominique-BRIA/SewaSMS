@@ -225,7 +225,7 @@ class EcransTest {
         photographier("24-premier-message")
         ecran.onNodeWithContentDescription("Envoyer").performClick()
         // Le texte part sans attendre l'autre téléphone.
-        ecran.waitUntil(20_000) { app.base.messages(nouveau).single().etat == EtatMessage.ENVOYE }
+        ecran.waitUntil(20_000) { app.base.messages(nouveau).singleOrNull()?.etat == EtatMessage.ENVOYE }
         attendre("Envoyé")
         assertEquals(EtatContact.ATTENTE, app.base.contact(nouveau)!!.etat)
     }

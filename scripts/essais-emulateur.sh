@@ -9,8 +9,19 @@ lancer() { # paquet, lanceur
 adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
-# Un blocage du lanceur du téléphone virtuel ne doit pas masquer SewaChat. Ses propres plantages restent lus dans le journal.
-adb shell settings put global hide_error_dialogs 1
+# Le lanceur du téléphone virtuel se bloque parfois et sa fenêtre d'erreur masque SewaChat : on l'arrête alors.
+# Lui seul est visé : un blocage de SewaChat doit faire échouer les essais.
+surveiller() {
+  local lanceur=com.google.android.apps.nexuslauncher
+  while sleep 2; do
+    if adb shell dumpsys window windows < /dev/null 2> /dev/null | grep -q "Application Not Responding: $lanceur"; then
+      echo "Lanceur bloqué : arrêté"
+      adb shell am force-stop $lanceur < /dev/null
+    fi
+  done
+}
+surveiller & surveillance=$!
+trap 'kill $surveillance 2> /dev/null' EXIT
 adb install -r apk/codec-androidTest.apk
 adb install -r apk/app-debug.apk
 adb install -r apk/app-androidTest.apk
