@@ -107,10 +107,10 @@ fun BoutonLien(texte: String, modifier: Modifier = Modifier, @DrawableRes icone:
 
 /** L'en-tête noir de chaque écran. */
 @Composable
-fun Entete(contenu: @Composable () -> Unit) = Column(Modifier.background(Noir)) {
+fun Entete(trait: Boolean = true, contenu: @Composable () -> Unit) = Column(Modifier.fillMaxWidth().background(Noir)) {
     Box(Modifier.statusBarsPadding()) { CompositionLocalProvider(LocalCouleurs provides Sombre, content = contenu) }
     // Seule séparation possible quand le fond est noir lui aussi.
-    if (couleurs === Sombre) HorizontalDivider(color = couleurs.bordure)
+    if (trait && couleurs === Sombre) HorizontalDivider(color = couleurs.bordure)
 }
 
 @Composable

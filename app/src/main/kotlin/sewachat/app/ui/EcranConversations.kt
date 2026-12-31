@@ -69,7 +69,7 @@ fun EcranConversations(n: Navigation) {
 
     Column(Modifier.fillMaxSize()) {
         // Le haut reste noir quand la liste défile, pour l'heure et la batterie du téléphone.
-        if (cherche) Entete { Recherche(recherche, { recherche = it }, ::fermer) } else Entete {}
+        if (cherche) Entete { Recherche(recherche, { recherche = it }, ::fermer) } else Entete(trait = false) {}
         Box(Modifier.weight(1f).navigationBarsPadding().imePadding()) {
             val toutes = lignes
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {

@@ -139,6 +139,8 @@ class EcransTest {
         app.reglages.changer { it.copy(theme = t) }
         aller(Ecran.Conversations)
         attendre("Paul Essomba")
+        val voix = app.base.messages(maman).last().image!!
+        ecran.waitUntil(15_000) { app.vocaux.dejaLu(voix) != null }
         photographier("01-conversations")
 
         ecran.onNodeWithContentDescription("Rechercher").performClick()
