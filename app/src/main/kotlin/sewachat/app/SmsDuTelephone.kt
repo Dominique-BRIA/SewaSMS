@@ -90,7 +90,7 @@ class SmsDuTelephone(private val contexte: Context, private val repertoire: Repe
         return try {
             bloc()
         } catch (e: RuntimeException) {
-            Log.w("SewaSmS", "Registre des SMS inaccessible", e)
+            Log.w("SewaSMS", "Registre des SMS inaccessible", e)
             sinon
         }
     }

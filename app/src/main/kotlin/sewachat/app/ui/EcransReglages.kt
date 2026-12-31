@@ -76,7 +76,7 @@ fun EcranParametres(n: Navigation) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { libre = energie.isIgnoringBatteryOptimizations(contexte.packageName) }
     val parDefaut by app.parDefaut.collectAsStateWithLifecycle()
     var refus by rememberSaveable { mutableStateOf(false) }
-    val choisir = choisirSewaSmS { refus = true }
+    val choisir = choisirSewaSMS { refus = true }
     fun nb(m: Mode) = m.k + Parite.optimale(m.k, 0.03)
 
     Column(Modifier.fillMaxSize()) {
@@ -84,10 +84,10 @@ fun EcranParametres(n: Navigation) {
         Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 24.dp)) {
             Titre("SMS du téléphone")
             Carte {
-                if (parDefaut) LigneOuvrir("Application SMS du téléphone", "SewaSmS reçoit tous vos SMS. Les MMS ne s’ouvrent pas.") { ouvrirApplicationsParDefaut(contexte) }
+                if (parDefaut) LigneOuvrir("Application SMS du téléphone", "SewaSMS reçoit tous vos SMS. Les MMS ne s’ouvrent pas.") { ouvrirApplicationsParDefaut(contexte) }
                 else LigneOuvrir(
-                    "Choisir SewaSmS pour tous vos SMS",
-                    if (refus) "SewaSmS n’a pas été choisi. Touchez ici pour ouvrir les réglages, puis « SMS »." else "Vos SMS actuels seront repris. Les MMS ne s’ouvrent pas.",
+                    "Choisir SewaSMS pour tous vos SMS",
+                    if (refus) "SewaSMS n’a pas été choisi. Touchez ici pour ouvrir les réglages, puis « SMS »." else "Vos SMS actuels seront repris. Les MMS ne s’ouvrent pas.",
                 ) { if (refus) ouvrirApplicationsParDefaut(contexte) else choisir() }
             }
             Titre("Photos")
@@ -124,12 +124,12 @@ fun EcranParametres(n: Navigation) {
             Carte { LigneOuvrir("Mesurer les performances", "Vitesse du téléphone et qualité de la liaison SMS") { n.aller(Ecran.Performances) } }
             Titre("Arrière-plan")
             Carte {
-                if (libre) Text("SewaSmS peut recevoir et envoyer quand l’écran est éteint.", Modifier.padding(16.dp), style = Style.moyen, color = couleurs.texte)
+                if (libre) Text("SewaSMS peut recevoir et envoyer quand l’écran est éteint.", Modifier.padding(16.dp), style = Style.moyen, color = couleurs.texte)
                 else LigneOuvrir("Autoriser l’activité en arrière-plan", "Pour terminer les envois quand l’écran est éteint") {
                     runCatching { contexte.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${contexte.packageName}"))) }
                 }
             }
-            Text("SewaSmS ${BuildConfig.VERSION_NAME}\nDominique BRIA", Modifier.fillMaxWidth().padding(top = 24.dp), style = Style.petit, color = couleurs.secondaire, textAlign = TextAlign.Center)
+            Text("SewaSMS ${BuildConfig.VERSION_NAME}\nDominique BRIA", Modifier.fillMaxWidth().padding(top = 24.dp), style = Style.petit, color = couleurs.secondaire, textAlign = TextAlign.Center)
         }
     }
 }
@@ -193,7 +193,7 @@ fun EcranPerformances(n: Navigation) {
             else Carte {
                 Column(Modifier.padding(vertical = 16.dp)) {
                     Text(
-                        "Envoie des SMS numérotés par les trois modes d’envoi, puis reçoit un bilan. L’autre téléphone doit être allumé et avoir SewaSmS. Le bilan lui coûte 3 SMS au plus.",
+                        "Envoie des SMS numérotés par les trois modes d’envoi, puis reçoit un bilan. L’autre téléphone doit être allumé et avoir SewaSMS. Le bilan lui coûte 3 SMS au plus.",
                         Modifier.padding(horizontal = 16.dp), style = Style.moyen, color = couleurs.secondaire,
                     )
                     val liste = contacts
@@ -302,7 +302,7 @@ private fun Resultat(m: Mesure, nom: String) {
 
 /** Sans nom ni numéro : le résultat peut être partagé tel quel. */
 private fun rapport(m: Mesure, b: Bilan) = buildString {
-    appendLine("SewaSmS ${BuildConfig.VERSION_NAME}, mesure du ${jour(m.date).lowercase()} à ${heure(m.date)}, ${b.parMode} SMS par mode")
+    appendLine("SewaSMS ${BuildConfig.VERSION_NAME}, mesure du ${jour(m.date).lowercase()} à ${heure(m.date)}, ${b.parMode} SMS par mode")
     for (t in Transport.entries) {
         val l = b.lignes[t.ordinal]
         appendLine("${t.libelle} : ${l.intacts} intacts, ${l.recus} reçus, pertes ${pourcent(b.pertes(t))}, délai moyen ${l.delaiMoyen} s, délai max ${l.delaiMax} s, pertes à la suite ${l.rafaleMax}, désordre ${l.desordre}")

@@ -5,7 +5,7 @@ set -uo pipefail
 P=com.dominiquebria.sewachat
 adb uninstall $P.test > /dev/null
 adb uninstall $P > /dev/null
-adb install -g apk/SewaSmS.apk || exit 1
+adb install -g apk/SewaSMS.apk || exit 1
 adb logcat -c
 lire() { adb shell uiautomator dump /sdcard/vue.xml > /dev/null 2>&1; adb shell cat /sdcard/vue.xml; }
 toucher() { # texte ou description
@@ -28,7 +28,7 @@ sleep 1
 mkdir -p rapports
 adb exec-out screencap -p > rapports/apk-publie.png
 if adb logcat -d -b crash | grep -q "$P"; then adb logcat -d -b crash; exit 1; fi
-# Application fermée, un autre téléphone se présente par SMS : SewaSmS se réveille et se relie seul.
+# Application fermée, un autre téléphone se présente par SMS : SewaSMS se réveille et se relie seul.
 adb shell input keyevent KEYCODE_HOME
 sleep 5
 adb shell am kill $P
@@ -38,13 +38,13 @@ echo "Application : [$avant] (vide = arrêtée)"
 [ -z "$avant" ] || exit 1
 adb emu sms send +237699000001 "Sw2:RgAAAAB7z5RjZcGAzv4y0QFxdvQ69KnZXII4WDSQNXZAhsx7aQAAAAA"
 for _ in $(seq 20); do [ -n "$(adb shell pidof $P)" ] && break; sleep 2; done
-[ -n "$(adb shell pidof $P)" ] || { echo "SewaSmS ne s'est pas réveillé"; adb logcat -d -b main,radio,crash | grep -iE "sewachat|InboundSms" | tail -40; exit 1; }
+[ -n "$(adb shell pidof $P)" ] || { echo "SewaSMS ne s'est pas réveillé"; adb logcat -d -b main,radio,crash | grep -iE "sewachat|InboundSms" | tail -40; exit 1; }
 sleep 5
 adb shell am start -W -n $P/sewachat.app.MainActivity
 for _ in 1 2 3; do lire | grep -q 'text="Nouveau message"' && break; adb shell input keyevent KEYCODE_BACK; sleep 2; adb shell am start -W -n $P/sewachat.app.MainActivity; done
 toucher "Nouveau message" || exit 1
 for _ in $(seq 10); do
-  if lire | grep -q 'text="Sur SewaSmS"'; then
+  if lire | grep -q 'text="Sur SewaSMS"'; then
     adb exec-out screencap -p > rapports/apk-publie-contact.png
     toucher "+237 6 99 00 00 01" || exit 1
     relie=1
@@ -61,7 +61,7 @@ if [ -n "${relie:-}" ]; then
   adb emu sms send +237677000005 "Avant le choix"
   accueil
   voir "Avant le choix" || exit 1
-  # Un SMS que SewaSmS n'a jamais vu, comme ceux d'avant son installation.
+  # Un SMS que SewaSMS n'a jamais vu, comme ceux d'avant son installation.
   adb shell am force-stop $P
   adb emu sms send +237677000006 "Ancien SMS"
   sleep 8
@@ -69,10 +69,10 @@ if [ -n "${relie:-}" ]; then
   accueil
   lire | grep -q "Ancien SMS" && { echo "SMS déjà connu : l'essai de reprise ne prouve rien"; exit 1; }
   adb exec-out screencap -p > rapports/apk-publie-proposition.png
-  toucher "Choisir SewaSmS" || exit 1
+  toucher "Choisir SewaSMS" || exit 1
   sleep 3
   adb exec-out screencap -p > rapports/apk-publie-choix.png
-  toucher "SewaSmS" && toucher "Set as default" || exit 1
+  toucher "SewaSMS" && toucher "Set as default" || exit 1
   sleep 3
   adb shell cmd role get-role-holders android.app.role.SMS
   voir "Ancien SMS" || exit 1

@@ -15,7 +15,9 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.setValue
@@ -26,12 +28,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -41,10 +48,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.withContext
 import sewachat.app.R
 import sewachat.app.Reseau
@@ -73,14 +84,19 @@ fun EcranConversations(n: Navigation) {
         recherche = ""
     }
     BackHandler(cherche) { fermer() }
+    val liste = rememberLazyListState()
+    // La recherche montre une autre liste : on la lit, et on la quitte, par le haut.
+    LaunchedEffect(Unit) { snapshotFlow { cherche }.drop(1).collect { liste.scrollToItem(0) } }
 
     Column(Modifier.fillMaxSize()) {
         // Le haut reste noir quand la liste défile, pour l'heure et la batterie du téléphone.
         if (cherche) Entete { Recherche(recherche, { recherche = it }, ::fermer) } else Entete(trait = false) {}
-        Box(Modifier.weight(1f).navigationBarsPadding().imePadding()) {
+        BoxWithConstraints(Modifier.weight(1f).navigationBarsPadding().imePadding()) {
             val toutes = lignes
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
-                if (!cherche) item(key = "entete") { EnteteMessages({ cherche = true }) { n.aller(Ecran.Parametres) } }
+            val u = minOf(maxWidth, 480.dp) / 390
+            LazyColumn(Modifier.fillMaxSize(), liste, PaddingValues(bottom = 96.dp)) {
+                // La place de l'en-tête, posé par-dessus la liste.
+                if (!cherche) item(key = "entete") { Spacer(Modifier.height(u * HAUT)) }
                 item(key = "reseau") { BandeauReseau(reseau) }
                 if (!cherche) item(key = "defaut") { PropositionSms() }
                 if (toutes == null) return@LazyColumn
@@ -105,6 +121,7 @@ fun EcranConversations(n: Navigation) {
                     Text("Aucun résultat pour « $recherche ».", Modifier.padding(horizontal = 20.dp, vertical = 16.dp), style = Style.normal, color = couleurs.secondaire)
                 }
             }
+            if (!cherche) EnteteMessages(u, { if (liste.firstVisibleItemIndex == 0) liste.firstVisibleItemScrollOffset else Int.MAX_VALUE }, { cherche = true }) { n.aller(Ecran.Parametres) }
             if (!cherche) BoutonPrincipal("Nouveau message", Modifier.align(Alignment.BottomEnd).padding(16.dp), R.drawable.ic_square_pen) { n.aller(Ecran.NouveauMessage) }
         }
     }
@@ -121,13 +138,35 @@ private fun Recherche(texte: String, changer: (String) -> Unit, fermer: () -> Un
     }
 }
 
-/** Le titre, avec l'aile du pigeon derrière les lettres et son corps devant. */
+/** Les mesures de l'en-tête viennent d'une maquette large de 390. */
+private const val HAUT = 252
+private const val HAUT_REDUIT = 72
+
+/**
+ * Le titre, avec l'aile du pigeon derrière les lettres et son corps devant.
+ * Quand la liste défile, l'ensemble se réduit et reste en haut. [defile] : la distance parcourue, en pixels.
+ */
 @Composable
-private fun EnteteMessages(chercher: () -> Unit, reglages: () -> Unit) = CompositionLocalProvider(LocalCouleurs provides Sombre) {
-    BoxWithConstraints(Modifier.fillMaxWidth().background(Noir)) {
-        // Les mesures viennent d'une maquette large de 390.
-        val u = minOf(maxWidth, 480.dp) / 390
-        Box(Modifier.width(u * 390).height(u * 252)) {
+private fun EnteteMessages(u: Dp, defile: () -> Int, chercher: () -> Unit, reglages: () -> Unit) = CompositionLocalProvider(LocalCouleurs provides Sombre) {
+    fun Density.reduction() = (defile() / (u * (HAUT - HAUT_REDUIT)).toPx()).coerceIn(0f, 1f)
+    // Tout suit le doigt sans recomposer l'écran : seules la mise en place et l'image changent.
+    Box(
+        Modifier.fillMaxWidth().layout { mesurable, c ->
+            val h = (u * (HAUT + (HAUT_REDUIT - HAUT) * reduction())).roundToPx()
+            val p = mesurable.measure(c.copy(minHeight = h, maxHeight = h))
+            layout(p.width, h) { p.place(0, 0) }
+        }.background(Noir).clipToBounds(),
+    ) {
+        Box(
+            Modifier.wrapContentSize(Alignment.TopStart, unbounded = true).size(u * 390, u * HAUT).graphicsLayer {
+                val r = reduction()
+                transformOrigin = TransformOrigin(0f, 0f)
+                scaleX = 1 + (HAUT_REDUIT.toFloat() / HAUT - 1) * r
+                scaleY = scaleX
+                // Le titre garde sa marge à gauche.
+                translationX = (u * 20 * (1 - scaleX)).toPx()
+            },
+        ) {
             val oiseau = Modifier.padding(start = u * 81, top = u * 2).width(u * 295)
             Image(painterResource(R.drawable.pigeon), null, oiseau, alpha = 0.5f, contentScale = ContentScale.FillWidth)
             Text(
@@ -136,16 +175,17 @@ private fun EnteteMessages(chercher: () -> Unit, reglages: () -> Unit) = Composi
             )
             Image(painterResource(R.drawable.pigeon_corps), null, oiseau, contentScale = ContentScale.FillWidth)
         }
-        Row(Modifier.align(Alignment.TopEnd).padding(top = u * 8, end = 8.dp)) {
+        Row(Modifier.align(Alignment.TopEnd).padding(end = 8.dp).offset { IntOffset(0, (u * 8 + (u * HAUT_REDUIT / 2 - 24.dp - u * 8) * reduction()).roundToPx()) }) {
             BoutonIcone(R.drawable.ic_settings, "Paramètres", action = reglages)
             BoutonIcone(R.drawable.ic_search, "Rechercher", action = chercher)
         }
+        HorizontalDivider(Modifier.align(Alignment.BottomStart).graphicsLayer { alpha = reduction() }, color = couleurs.bordure)
     }
 }
 
-/** Ouvre le choix de l'application SMS du téléphone. [refuse] est appelé si SewaSmS n'est pas choisi. */
+/** Ouvre le choix de l'application SMS du téléphone. [refuse] est appelé si SewaSMS n'est pas choisi. */
 @Composable
-fun choisirSewaSmS(refuse: () -> Unit): () -> Unit {
+fun choisirSewaSMS(refuse: () -> Unit): () -> Unit {
     val app = application
     val demande = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         app.synchroniser()
@@ -166,15 +206,15 @@ private fun PropositionSms() {
     val parDefaut by app.parDefaut.collectAsStateWithLifecycle()
     var masquee by remember { mutableStateOf(System.currentTimeMillis() - app.reglages.propositionReportee < 7 * Moteur.JOUR) }
     var refus by rememberSaveable { mutableStateOf(false) }
-    val choisir = choisirSewaSmS { refus = true }
+    val choisir = choisirSewaSMS { refus = true }
     if (parDefaut || masquee) return
     Bandeau(
         R.drawable.ic_message_square,
-        if (refus) "SewaSmS n’a pas été choisi. Vous pouvez le faire dans les réglages du téléphone, « Applications par défaut », puis « SMS »."
-        else "Faites de SewaSmS l’application SMS de ce téléphone. Vos SMS actuels y seront repris. Seuls les MMS ne s’ouvrent pas.",
+        if (refus) "SewaSMS n’a pas été choisi. Vous pouvez le faire dans les réglages du téléphone, « Applications par défaut », puis « SMS »."
+        else "Faites de SewaSMS l’application SMS de ce téléphone. Vos SMS actuels y seront repris. Seuls les MMS ne s’ouvrent pas.",
     ) {
         Row(Modifier.padding(start = 16.dp, bottom = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            BoutonPrincipal(if (refus) "Ouvrir les réglages" else "Choisir SewaSmS") { if (refus) ouvrirApplicationsParDefaut(contexte) else choisir() }
+            BoutonPrincipal(if (refus) "Ouvrir les réglages" else "Choisir SewaSMS") { if (refus) ouvrirApplicationsParDefaut(contexte) else choisir() }
             BoutonLien("Plus tard") {
                 app.reglages.propositionReportee = System.currentTimeMillis()
                 masquee = true

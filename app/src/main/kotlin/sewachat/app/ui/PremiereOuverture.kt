@@ -45,13 +45,13 @@ fun PremiereOuverture(verifier: () -> Unit) {
         Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 32.dp, vertical = 24.dp), Arrangement.Center, Alignment.CenterHorizontally) {
             Image(painterResource(R.drawable.pigeon), null, Modifier.weight(1f, fill = false).widthIn(max = 420.dp).fillMaxWidth(), contentScale = ContentScale.Fit)
             Text(
-                "SewaSmS", Modifier.padding(top = 24.dp).semantics { heading() }, style = Style.geant.copy(fontSize = with(LocalDensity.current) { 60.dp.toSp() }, letterSpacing = (-0.02).em),
+                "SewaSMS", Modifier.padding(top = 24.dp).semantics { heading() }, style = Style.geant.copy(fontSize = with(LocalDensity.current) { 60.dp.toSp() }, letterSpacing = (-0.02).em),
                 color = Color.White, maxLines = 1,
             )
         }
         Column(Modifier.background(couleurs.fond).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 20.dp)) {
             if (refuse) {
-                Text("Sans accès aux SMS, SewaSmS ne peut rien envoyer ni recevoir.", style = Style.titre, color = couleurs.texte)
+                Text("Sans accès aux SMS, SewaSMS ne peut rien envoyer ni recevoir.", style = Style.titre, color = couleurs.texte)
                 Text("Dans les réglages, ouvrez « Autorisations », puis « SMS ».", Modifier.padding(top = 12.dp), style = Style.normal, color = couleurs.secondaire)
                 if (Build.VERSION.SDK_INT >= 33) Text(
                     "Si ce choix est grisé, touchez d’abord le menu en haut à droite, puis « Autoriser les paramètres restreints ».",

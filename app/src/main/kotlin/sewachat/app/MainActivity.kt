@@ -41,7 +41,7 @@ class MainActivity : ComponentActivity() {
                     if (barresSombres) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
                 )
             }
-            ThemeSewaSmS(sombre) {
+            ThemeSewaSMS(sombre) {
                 Box(Modifier.fillMaxSize().background(couleurs.fond)) {
                     if (!autorise.value) PremiereOuverture { verifier() } else Contenu(app.navigation)
                 }

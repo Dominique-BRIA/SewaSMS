@@ -3,7 +3,7 @@
     <color name="fond">#FFFFFF</color>
     <color name="noir">#000000</color>
     <color name="icone_fond">#2A2CE0</color>
-    <style name="Theme.SewaSmS" parent="android:Theme.Material.Light.NoActionBar">
+    <style name="Theme.SewaSMS" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@drawable/ouverture</item>
     </style>
 </resources>

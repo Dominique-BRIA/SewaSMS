@@ -142,7 +142,7 @@ class Enregistreur(private val contexte: Context) {
                 null
             }
         } catch (e: RuntimeException) {
-            Log.w("SewaSmS", "Micro indisponible", e)
+            Log.w("SewaSMS", "Micro indisponible", e)
             null
         }
     }

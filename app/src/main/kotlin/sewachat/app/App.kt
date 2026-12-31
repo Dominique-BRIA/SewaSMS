@@ -53,7 +53,7 @@ class App : Application(), Destinataire, Evenements {
     private val calcul = Mutex()
     private val reprise = Mutex()
 
-    /** SewaSmS est l'application SMS du téléphone. */
+    /** SewaSMS est l'application SMS du téléphone. */
     val parDefaut = MutableStateFlow(false)
 
     override fun onCreate() {
@@ -141,7 +141,7 @@ class App : Application(), Destinataire, Evenements {
     override fun mmsRecu(expediteur: String?, fini: () -> Unit) {
         portee.launch {
             try {
-                recevoirTexte(expediteur ?: "MMS", "MMS reçu. SewaSmS ne peut pas l’ouvrir.")
+                recevoirTexte(expediteur ?: "MMS", "MMS reçu. SewaSMS ne peut pas l’ouvrir.")
             } finally {
                 fini()
             }

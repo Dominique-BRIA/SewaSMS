@@ -56,7 +56,7 @@ android {
         jniLibs.useLegacyPackaging = false
     }
     lint {
-        // SewaSmS est installée hors du Play Store, qui réserve ces autorisations aux applications SMS par défaut.
+        // SewaSMS est installée hors du Play Store, qui réserve ces autorisations aux applications SMS par défaut.
         disable += listOf("BatteryLife", "ProtectedPermissions")
         // Fausse alerte : la valeur est bien affectée, mais le contrôle ne la voit pas à côté d'un withContext.
         disable += "ProduceStateDoesNotAssignValue"

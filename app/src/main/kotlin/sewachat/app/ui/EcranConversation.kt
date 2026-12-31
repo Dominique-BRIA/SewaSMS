@@ -185,7 +185,7 @@ fun EcranConversation(n: Navigation, numero: String, prerempli: String = "") {
                 if (aCorriger != null) EnteteModification(
                     if (app.moteur.parCorrection(c, aCorriger)) "${prenom(c.nom)} recevra un nouveau SMS qui commence par « Correction : »." else "Le nouveau texte remplacera l’ancien.", ::finir,
                 )
-                else if (microRefuse) AvisVoix("SewaSmS n’a pas accès au micro. Autorisez-le pour enregistrer un message vocal.", true) { microRefuse = false }
+                else if (microRefuse) AvisVoix("SewaSMS n’a pas accès au micro. Autorisez-le pour enregistrer un message vocal.", true) { microRefuse = false }
                 else avis?.let { AvisVoix(it, false) { app.dictee.avis.value = null } }
             },
         ) {
@@ -204,7 +204,7 @@ fun EcranConversation(n: Navigation, numero: String, prerempli: String = "") {
     }
     avertirVoix?.let { octets ->
         Confirmation(
-            "Envoyer le message vocal", "${prenom(c.nom)} ne pourra l’écouter que si SewaSmS est installé sur son téléphone. Sinon, des SMS illisibles s’afficheront. Il part sans chiffrement.",
+            "Envoyer le message vocal", "${prenom(c.nom)} ne pourra l’écouter que si SewaSMS est installé sur son téléphone. Sinon, des SMS illisibles s’afficheront. Il part sans chiffrement.",
             "Envoyer quand même, ${sms(app.moteur.nbSmsVoix(c, octets.size))}", "Annuler", { avertirVoix = null }, efface = false,
         ) {
             app.dictee.abandonner()
@@ -234,7 +234,7 @@ private fun BandeauContact(c: Contact) {
     var detail by remember { mutableStateOf(false) }
     val relier: () -> Unit = { app.agir { moteur.relier(c.numero) } }
     when {
-        c.cleChangee -> Bandeau(R.drawable.ic_circle_alert, "$qui a changé de téléphone ou réinstallé SewaSmS. En cas de doute, appelez avant de continuer.") { BoutonBandeau("Continuer, 1 SMS", relier) }
+        c.cleChangee -> Bandeau(R.drawable.ic_circle_alert, "$qui a changé de téléphone ou réinstallé SewaSMS. En cas de doute, appelez avant de continuer.") { BoutonBandeau("Continuer, 1 SMS", relier) }
         c.etat == EtatContact.SUSPENDU -> Bandeau(
             R.drawable.ic_circle_alert, "Les codes étaient différents. Vos messages pourraient être lus par quelqu’un d’autre.",
         ) { BoutonBandeau("Recommencer, 1 SMS", relier) }
@@ -247,9 +247,9 @@ private fun BandeauContact(c: Contact) {
         title = { Text("Fonctions limitées", style = Style.titre) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("SewaSmS n’a pas encore reçu de réponse du téléphone ${avec("de", qui)}. Vous pouvez écrire sans attendre.", style = Style.moyen)
+                Text("SewaSMS n’a pas encore reçu de réponse du téléphone ${avec("de", qui)}. Vous pouvez écrire sans attendre.", style = Style.moyen)
                 Text("Vos textes partent en SMS ordinaires, sans chiffrement.", style = Style.moyen)
-                Text("Vos photos et vos messages vocaux partent aussi, mais $qui ne les ouvrira que si SewaSmS est sur son téléphone. Sinon, des SMS illisibles s’affichent.", style = Style.moyen)
+                Text("Vos photos et vos messages vocaux partent aussi, mais $qui ne les ouvrira que si SewaSMS est sur son téléphone. Sinon, des SMS illisibles s’affichent.", style = Style.moyen)
                 Text("Vous ne saurez pas si un message est reçu, et vous ne pourrez pas l’effacer à distance.", style = Style.moyen)
                 Text("Tout s’active seul dès que son téléphone répond.", style = Style.moyen)
             }

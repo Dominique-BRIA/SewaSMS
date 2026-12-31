@@ -7,6 +7,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.MediaStore
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.performTextInput
@@ -68,7 +70,7 @@ class EcransTest {
         b.enregistrer(Contact(estelle, "Estelle Fotso", EtatContact.VERIFIE, clePublique = cle))
         b.enregistrer(Contact(junior, "Junior Mbarga", EtatContact.NON_VERIFIE, clePublique = cle))
         b.enregistrer(Contact(maman, "Maman", EtatContact.NON_VERIFIE, clePublique = cle))
-        // Paul et Aline n'ont pas SewaSmS, ou pas encore répondu.
+        // Paul et Aline n'ont pas SewaSMS, ou pas encore répondu.
         b.enregistrer(Contact(paul, "Paul Essomba", EtatContact.ATTENTE, dateCle = t, nbCles = 1))
         b.enregistrer(Contact("MTN", "MTN", EtatContact.NOUVEAU))
         b.enregistrer(Contact("8787", "8787", EtatContact.NOUVEAU))
@@ -205,6 +207,32 @@ class EcransTest {
         photographier("11-performances-resultat")
     }
 
+    @Test fun enTeteQuiSeReduit() {
+        for (t in listOf(Theme.CLAIR, Theme.SOMBRE)) {
+            theme = t.name.lowercase()
+            app.reglages.changer { it.copy(theme = t) }
+            for (i in 10..29) app.moteur.recevoirOrdinaire("+2376710000$i", "Message numéro $i") { app.repertoire.nomOuNumero(it) }
+            aller(Ecran.Conversations)
+            attendre("Message numéro 29")
+            fun haut() = ecran.onNodeWithText("Messages").fetchSemanticsNode().boundsInRoot
+            val grand = haut()
+            val liste = ecran.onNode(hasScrollToIndexAction())
+            liste.performTouchInput { swipe(center, center.copy(y = center.y - 300f), 600) }
+            photographier("44-en-tete-a-moitie")
+            repeat(3) { liste.performTouchInput { swipe(center, center.copy(y = center.y - 700f), 400) } }
+            photographier("45-en-tete-reduit")
+            val petit = haut()
+            assertTrue("${grand.height} puis ${petit.height}", petit.height < grand.height / 3)
+            assertTrue("le titre reste en haut", petit.top >= 0 && petit.bottom < grand.bottom)
+            ecran.onNodeWithContentDescription("Rechercher").performClick()
+            attendreBouton("Fermer la recherche")
+            ecran.onNodeWithContentDescription("Fermer la recherche").performClick()
+            attendreBouton("Paramètres")
+            ecran.waitUntil(10_000) { haut().height == grand.height }
+            vider()
+        }
+    }
+
     private fun attendreAbsence(texte: String) = ecran.waitUntil(15_000) { ecran.onAllNodesWithText(texte, substring = true).fetchSemanticsNodes().isEmpty() }
 
     @Test fun expediteursQuiNeSontPasDesTelephones() {
@@ -243,11 +271,11 @@ class EcransTest {
 
     @Test fun reporterLaProposition() {
         aller(Ecran.Conversations)
-        attendre("Faites de SewaSmS l’application SMS")
+        attendre("Faites de SewaSMS l’application SMS")
         ecran.onNodeWithText("Plus tard").performClick()
-        attendreAbsence("Faites de SewaSmS l’application SMS")
+        attendreAbsence("Faites de SewaSMS l’application SMS")
         aller(Ecran.Parametres)
-        attendre("Choisir SewaSmS pour tous vos SMS")
+        attendre("Choisir SewaSMS pour tous vos SMS")
     }
 
     @Test fun ecrireDepuisUneAutreApplication() {

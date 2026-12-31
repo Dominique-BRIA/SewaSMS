@@ -40,7 +40,7 @@ abstract class Scenarios {
         assertEquals("Merci", n.a.s.messages(n.b.numero).last { it.recu }.texte)
     }
 
-    @Test fun sansSewaSmSLesTextesPartent() {
+    @Test fun sansSewaSMSLesTextesPartent() {
         val n = banc()
         n.b.sewachat = false
         n.a.moteur.ouvrir(n.b.numero, "B")

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="fond">#000000</color>
-    <style name="Theme.SewaSmS" parent="android:Theme.Material.NoActionBar">
+    <style name="Theme.SewaSMS" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@drawable/ouverture</item>
     </style>
 </resources>

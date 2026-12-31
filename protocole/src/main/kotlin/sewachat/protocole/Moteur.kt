@@ -4,7 +4,7 @@ import java.nio.ByteBuffer
 import kotlin.random.Random
 
 /**
- * Le cœur de SewaSmS : décide quoi envoyer, quoi redemander et quoi afficher.
+ * Le cœur de SewaSMS : décide quoi envoyer, quoi redemander et quoi afficher.
  * Il ne connaît ni Android ni l'heure : tout passe par [s], [horloge] et [evenements].
  */
 class Moteur(
@@ -130,7 +130,7 @@ class Moteur(
         if (t.etat == EtatTransfert.ENVOI || t.etat == EtatTransfert.A_PREPARER) abandonner(t)
     }
 
-    /** L'autre téléphone doit avoir SewaSmS, et avoir reçu ce message par SewaSmS. */
+    /** L'autre téléphone doit avoir SewaSMS, et avoir reçu ce message par SewaSMS. */
     fun peutSupprimerPourTous(c: Contact, m: Message) = !m.recu && c.pret && !m.ordinaire &&
         (!m.changement.supprime || m.changement.echec) && m.etat in listOf(EtatMessage.EN_COURS, EtatMessage.RECU, EtatMessage.NON_CONFIRME)
 
@@ -236,7 +236,7 @@ class Moteur(
         expedierEnAttente(numero)
     }
 
-    /** L'autre téléphone a SewaSmS, mais nous n'avons pas sa clé : on lui envoie la nôtre, il répondra par la sienne. */
+    /** L'autre téléphone a SewaSMS, mais nous n'avons pas sa clé : on lui envoie la nôtre, il répondra par la sienne. */
     private fun demanderCle(numero: String, transport: Transport, nom: String) {
         val c = s.contact(numero) ?: Contact(numero, nom, EtatContact.NOUVEAU)
         val permis = c.etat == EtatContact.NOUVEAU || c.etat == EtatContact.ATTENTE && c.dateCle != 0L && horloge() - c.dateCle > 2 * MINUTE
@@ -493,7 +493,7 @@ class Moteur(
         val c = s.contact(numero) ?: Contact(numero, nomInconnu(numero), EtatContact.NOUVEAU).also { s.enregistrer(it) }
         if (c.etat == EtatContact.SUSPENDU) return
         recevoirFragment(c, Lien.ouvert, transport, t)
-        // Sa clé s'est perdue : ce qu'il vient d'envoyer prouve qu'il a SewaSmS.
+        // Sa clé s'est perdue : ce qu'il vient d'envoyer prouve qu'il a SewaSMS.
         if (!c.peutEcrire && s.transfert(numero, false, completer(t.tid, c.compteurReception))?.etat == EtatTransfert.TERMINE) demanderCle(numero, transport, c.nom)
     }
 
@@ -506,7 +506,7 @@ class Moteur(
         if (signaler) evenements.messageRecu(c, m.copy(id = id))
     }
 
-    /** Reprend les SMS déjà présents dans le téléphone, sauf ceux que SewaSmS a reçus ou envoyés lui-même. */
+    /** Reprend les SMS déjà présents dans le téléphone, sauf ceux que SewaSMS a reçus ou envoyés lui-même. */
     fun importer(anciens: List<Message>, nomInconnu: (String) -> String) = agir {
         for ((numero, liste) in anciens.groupBy { it.numero }) {
             val connus = s.messages(numero).filter { it.genre == Genre.TEXTE }

@@ -21,9 +21,9 @@
         android:dataExtractionRules="@xml/aucune_sauvegarde"
         android:fullBackupContent="false"
         android:icon="@mipmap/ic_launcher"
-        android:label="SewaSmS"
+        android:label="SewaSMS"
         android:supportsRtl="true"
-        android:theme="@style/Theme.SewaSmS">
+        android:theme="@style/Theme.SewaSMS">
 
         <activity
             android:name=".MainActivity"

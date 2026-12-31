@@ -42,7 +42,7 @@ enum class Transport(val capacite: Int) {
             SIMPLE -> PREFIXE_SIMPLE + coder(o, 6) { BASE64[it] }
         }
 
-        /** Rend le transport et les octets, ou null si ce SMS n'est pas pour SewaSmS. */
+        /** Rend le transport et les octets, ou null si ce SMS n'est pas pour SewaSMS. */
         fun depuisTexte(s: String): Pair<Transport, ByteArray>? = when {
             s.startsWith(PREFIXE_UNICODE) -> decoder(s.drop(1).trimEnd(), 15) { valeurs[it] }?.let { UNICODE to it }
             s.startsWith(PREFIXE_SIMPLE) -> decoder(s.drop(PREFIXE_SIMPLE.length).trimEnd(), 6) { valeurs64[it] }?.let { SIMPLE to it }

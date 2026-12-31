@@ -92,7 +92,7 @@ fun EcranNouveauMessage(n: Navigation) {
         if (tout == null) return@Column
         LazyColumn(Modifier.weight(1f).imePadding(), contentPadding = WindowInsets.navigationBars.asPaddingValues()) {
             tape?.let { t -> item(key = "tape") { LigneContact(t, Repertoire.afficher(t), "Écrire à ce numéro") { ecrire(t, app.repertoire.nomOuNumero(t)) } } }
-            if (tout.sewachat.isNotEmpty()) item(key = "s") { Titre("Sur SewaSmS") }
+            if (tout.sewachat.isNotEmpty()) item(key = "s") { Titre("Sur SewaSMS") }
             items(tout.sewachat, key = { it.numero }) { c -> LigneContact(c.numero, c.nom, Repertoire.afficher(c.numero)) { n.remplacer(Ecran.Conversation(c.numero)) } }
             if (tout.autres.isNotEmpty()) item(key = "a") { Titre("Autres contacts") }
             items(tout.autres, key = { it.numero }) { f -> LigneContact(f.numero, f.nom, Repertoire.afficher(f.numero)) { ecrire(f.numero, f.nom) } }
@@ -105,7 +105,7 @@ fun EcranNouveauMessage(n: Navigation) {
                 Text(if (recherche.isBlank()) "Aucun contact. Tapez le numéro de votre correspondant." else "Aucun contact trouvé. Tapez un numéro complet.", Modifier.padding(16.dp), style = Style.normal, color = couleurs.secondaire)
             }
             item(key = "aide") {
-                Text("Sans SewaSmS, votre correspondant reçoit vos textes en SMS ordinaires, mais vos photos et vos messages vocaux lui arrivent illisibles.", Modifier.padding(16.dp), style = Style.petit, color = couleurs.secondaire)
+                Text("Sans SewaSMS, votre correspondant reçoit vos textes en SMS ordinaires, mais vos photos et vos messages vocaux lui arrivent illisibles.", Modifier.padding(16.dp), style = Style.petit, color = couleurs.secondaire)
             }
         }
     }
@@ -259,7 +259,7 @@ fun EcranVerification(n: Navigation, numero: String) {
 // ---------------------------------------------------------------------- Photo en plein écran
 
 @Composable
-fun EcranPleinEcran(n: Navigation, idMessage: Long) = ThemeSewaSmS(true) {
+fun EcranPleinEcran(n: Navigation, idMessage: Long) = ThemeSewaSMS(true) {
     val app = application
     val contexte = LocalContext.current
     val portee = rememberCoroutineScope()
