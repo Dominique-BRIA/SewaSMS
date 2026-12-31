@@ -25,6 +25,7 @@ static int16_t *lire_wav(const char *nom, int *n) {
   uint8_t *o = malloc(t);
   if (fread(o, 1, t, f) != (size_t)t) exit(2);
   fclose(f);
+  if (t < 44 || o[20] != 1 || o[22] != 1 || o[34] != 16) { fprintf(stderr, "%s : il faut un son en 16 bits, une seule voie\n", nom); exit(2); }
   long i = 12;
   while (i + 8 <= t && memcmp(o + i, "data", 4)) i += 8 + (o[i + 4] | o[i + 5] << 8 | o[i + 6] << 16 | (long)o[i + 7] << 24);
   i += 8;

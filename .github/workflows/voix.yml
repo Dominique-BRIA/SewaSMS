@@ -51,19 +51,11 @@ jobs:
           base=https://huggingface.co/datasets/google/fleurs/resolve/main/data/fr_fr
           curl -fsSL --retry 5 -O $base/test.tsv
           curl -fsSL --retry 5 $base/audio/test.tar.gz | tar xz
-          for w in $(ls test | head -400); do echo "$w"; done | head -3
-          file test/$(ls test | head -1)
       - run: pip install -q faster-whisper
-      - name: Taille et vitesse
-        if: matrix.q == '6'
-        run: |
-          chmod +x b/essai
-          b/essai mesure f/test/$(ls f/test | head -1)
       - name: Compréhension
         run: |
           chmod +x b/essai
           python scripts/mesurer-voix.py b/essai f ${{ matrix.q }} sons
-          mkdir -p sons/origine && if [ "${{ matrix.q }}" = origine ]; then cp $(ls -d f/test/*.wav | head -4) sons/origine/; fi
       - uses: actions/upload-artifact@v6
         with:
           name: sons-${{ matrix.q }}
