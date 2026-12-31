@@ -40,7 +40,6 @@ class GestionTest {
     private val client = HttpClient.newBuilder().cookieHandler(java.net.CookieManager()).build()
     private var jeton = ""
     private val motDePasse = "un bon mot de passe"
-    private var secret = ByteArray(0)
 
     private fun aller(chemin: String, champs: Map<String, String>? = null, entetes: Map<String, String> = emptyMap(), hote: String = "127.0.0.1"): Page {
         val q = HttpRequest.newBuilder(URI("http://$hote:$port$chemin"))
@@ -53,7 +52,6 @@ class GestionTest {
     }
 
     private fun agir(chemin: String, vararg champs: Pair<String, String>) = aller(chemin, mapOf("jeton" to jeton) + champs).also { check(it.statut == 302) { "$chemin ${it.statut} ${it.texte.take(300)}" } }
-    private fun code() = Administrateurs.code(secret, ServeurTest.maintenant.epochSecond / 30)
     private fun compter(q: String) = jdbc.sql(q).query(Int::class.java).single()!!
 
     @BeforeEach fun vider() {
@@ -65,24 +63,25 @@ class GestionTest {
 
     private fun installer() {
         administrateurs.annoncer()
-        val installation = (ReflectionTestUtils.getField(administrateurs, "installation") as Pair<*, *>).first as String
+        val installation = ReflectionTestUtils.getField(administrateurs, "installation") as String
         assertEquals("/gestion/installation", aller("/gestion/connexion").vers?.substringAfter(":$port"))
         assertTrue("Code d’installation faux" in aller("/gestion/installation", mapOf("installation" to "autre")).texte)
-        secret = administrateurs.secretInstallation(installation)!!
-        val p = aller("/gestion/installation", mapOf("installation" to installation))
-        assertTrue("data:image/svg+xml;base64," in p.texte)
-        val champs = mapOf("installation" to installation, "nom" to "Dominique", "motDePasse" to motDePasse, "code" to code())
-        assertTrue("12 caractères" in aller("/gestion/installation", champs + ("motDePasse" to "court")).texte)
-        assertTrue("Code temporaire faux" in aller("/gestion/installation", champs + ("code" to "000")).texte)
+        // Le code dans l'adresse suffit : il reste à choisir un nom et un mot de passe.
+        assertTrue("Créer le compte" in aller("/gestion/installation?code=$installation").texte)
+        val champs = mapOf("installation" to installation, "nom" to "Dominique", "motDePasse" to motDePasse)
+        assertTrue("8 caractères" in aller("/gestion/installation", champs + ("motDePasse" to "court")).texte)
+        assertEquals(0, compter("SELECT count(*) FROM administrateur"))
         assertEquals(302, aller("/gestion/installation", champs).statut)
         assertEquals(1, compter("SELECT count(*) FROM administrateur"))
-        assertNull(administrateurs.secretInstallation(installation), "un seul premier compte")
+        assertFalse(administrateurs.installationPermise(installation), "un seul premier compte")
+        // Le compte créé, la session est ouverte.
+        assertEquals(200, aller("/gestion/signalements").statut)
+        assertEquals(302, agir("/gestion/deconnexion").statut)
     }
 
     private fun connecter() {
         installer()
-        ServeurTest.maintenant += Duration.ofSeconds(60)
-        assertEquals(302, aller("/gestion/connexion", mapOf("nom" to "dominique", "motDePasse" to motDePasse, "code" to code())).statut)
+        assertEquals(302, aller("/gestion/connexion", mapOf("nom" to "dominique", "motDePasse" to motDePasse)).statut)
         assertEquals(200, aller("/gestion/signalements").statut)
     }
 
@@ -106,14 +105,11 @@ class GestionTest {
     @Test fun connexionProtegee() {
         installer()
         val bon = mapOf("nom" to "Dominique", "motDePasse" to motDePasse)
-        val premier = code()
-        assertTrue("Connexion refusée" in aller("/gestion/connexion", bon + ("code" to premier)).texte, "le code de l'installation ne sert plus")
-        ServeurTest.maintenant += Duration.ofSeconds(60)
-        repeat(3) { assertTrue("Connexion refusée" in aller("/gestion/connexion", bon + ("motDePasse" to "faux $it") + ("code" to code())).texte) }
-        assertTrue("Trop d’essais" in aller("/gestion/connexion", bon + ("nom" to "autre") + ("code" to code())).texte)
-        assertTrue("Trop d’essais" in aller("/gestion/connexion", bon + ("code" to code())).texte, "même avec les bons identifiants")
+        repeat(4) { assertTrue("Connexion refusée" in aller("/gestion/connexion", bon + ("motDePasse" to "faux $it")).texte) }
+        assertTrue("Trop d’essais" in aller("/gestion/connexion", bon + ("nom" to "autre")).texte)
+        assertTrue("Trop d’essais" in aller("/gestion/connexion", bon).texte, "même avec les bons identifiants")
         ServeurTest.maintenant += Duration.ofMinutes(16)
-        assertEquals(302, aller("/gestion/connexion", bon + ("code" to code())).statut)
+        assertEquals(302, aller("/gestion/connexion", bon).statut)
         assertEquals(200, aller("/gestion/journal").statut)
         // Un formulaire sans jeton est refusé, et une session oubliée se ferme.
         assertEquals(403, aller("/gestion/reglages", mapOf("raison" to "x")).statut)

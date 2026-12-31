@@ -1,7 +1,5 @@
 package sewachat.serveur
 
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.qrcode.QRCodeWriter
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.http.HttpStatus
@@ -14,7 +12,6 @@ import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.util.Base64
 import java.util.Locale
 
 enum class Decision(val libelle: String, val jours: Int?) {
@@ -192,14 +189,11 @@ class PagesGestion(private val administrateurs: Administrateurs, private val ges
     fun connexion() = if (administrateurs.aucun) "redirect:/gestion/installation" else "gestion/connexion"
 
     @PostMapping("/connexion")
-    fun connecter(@RequestParam nom: String, @RequestParam motDePasse: String, @RequestParam code: String, m: Model, r: HttpServletResponse): String {
-        val session = administrateurs.connecter(nom, motDePasse, code)
-        if (session != null) {
-            r.addCookie(AccesGestion.cookie(session, -1))
-            return "redirect:/gestion/signalements"
-        }
+    fun connecter(@RequestParam nom: String, @RequestParam motDePasse: String, m: Model, r: HttpServletResponse): String {
+        val session = administrateurs.connecter(nom, motDePasse)
+        if (session != null) return ouvrir(session, r)
         m.addAttribute("nom", nom)
-        m.addAttribute("erreur", if (administrateurs.bloque) "Trop d’essais. Attendez 15 minutes." else "Connexion refusée. Vérifiez le nom, le mot de passe et le code.")
+        m.addAttribute("erreur", if (administrateurs.bloque) "Trop d’essais. Attendez 15 minutes." else "Connexion refusée. Vérifiez le nom et le mot de passe.")
         return "gestion/connexion"
     }
 
@@ -210,29 +204,34 @@ class PagesGestion(private val administrateurs: Administrateurs, private val ges
         return "redirect:/gestion/connexion"
     }
 
+    /** [code] : donné par la machine du serveur dans l'adresse de la page, ou recopié à la main. */
     @GetMapping("/installation")
-    fun installation() = if (administrateurs.aucun) "gestion/installation" else "redirect:/gestion/connexion"
+    fun installation(@RequestParam(required = false) code: String?, m: Model): String {
+        if (!administrateurs.aucun) return "redirect:/gestion/connexion"
+        if (code != null) verifier(code, m)
+        return "gestion/installation"
+    }
 
     @PostMapping("/installation")
-    fun installer(
-        @RequestParam installation: String, @RequestParam(defaultValue = "") nom: String, @RequestParam(defaultValue = "") motDePasse: String, @RequestParam(defaultValue = "") code: String, m: Model,
-    ): String {
+    fun installer(@RequestParam installation: String, @RequestParam nom: String?, @RequestParam motDePasse: String?, m: Model, r: HttpServletResponse): String {
         if (!administrateurs.aucun) return "redirect:/gestion/connexion"
-        val secret = administrateurs.secretInstallation(installation)
-        if (secret == null) {
-            m.addAttribute("erreur", if (administrateurs.bloque) "Trop d’essais. Attendez 15 minutes." else "Code d’installation faux.")
-            return "gestion/installation"
-        }
-        if (nom.isNotEmpty() || code.isNotEmpty()) {
-            val erreur = administrateurs.installer(installation, nom, motDePasse, code) ?: return "redirect:/gestion/connexion"
-            m.addAttribute("erreur", erreur)
-        }
-        val base32 = base32(secret)
-        m.addAttribute("installation", installation)
+        if (!verifier(installation, m) || nom == null || motDePasse == null) return "gestion/installation"
+        val erreur = administrateurs.installer(installation, nom, motDePasse) ?: return ouvrir(administrateurs.connecter(nom, motDePasse)!!, r)
+        m.addAttribute("erreur", erreur)
         m.addAttribute("nom", nom)
-        m.addAttribute("secret", base32.chunked(4).joinToString(" "))
-        m.addAttribute("image", image("otpauth://totp/SewaSMS%20Gestion?secret=$base32&issuer=SewaSMS"))
         return "gestion/installation"
+    }
+
+    private fun verifier(code: String, m: Model): Boolean {
+        val permis = administrateurs.installationPermise(code)
+        if (permis) m.addAttribute("installation", code)
+        else m.addAttribute("erreur", if (administrateurs.bloque) "Trop d’essais. Attendez 15 minutes." else "Code d’installation faux.")
+        return permis
+    }
+
+    private fun ouvrir(session: String, r: HttpServletResponse): String {
+        r.addCookie(AccesGestion.cookie(session, -1))
+        return "redirect:/gestion/signalements"
     }
 
     // ------------------------------------------------------------------ Pages
@@ -316,19 +315,5 @@ class PagesGestion(private val administrateurs: Administrateurs, private val ges
         a.addFlashAttribute("erreur", when (e.raison) { "RAISON" -> "Écrivez une raison, de 1000 caractères au plus."; "VALEUR" -> "Une valeur est hors des limites permises."; else -> "Cet élément n’existe plus." })
         val page = q.requestURI.split('/')[2]
         return "redirect:/gestion/" + if (page == "membres") "signalements" else page
-    }
-
-    private fun base32(o: ByteArray): String {
-        val lettres = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
-        val bits = o.joinToString("") { (it.toInt() and 0xFF).toString(2).padStart(8, '0') }
-        return bits.chunked(5).joinToString("") { lettres[it.padEnd(5, '0').toInt(2)].toString() }
-    }
-
-    private fun image(texte: String): String {
-        val q = QRCodeWriter().encode(texte, BarcodeFormat.QR_CODE, 0, 0)
-        val points = StringBuilder()
-        for (y in 0 until q.height) for (x in 0 until q.width) if (q[x, y]) points.append("M$x ${y}h1v1h-1z")
-        val svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${q.width} ${q.height}" shape-rendering="crispEdges"><path d="$points"/></svg>"""
-        return "data:image/svg+xml;base64," + Base64.getEncoder().encodeToString(svg.toByteArray())
     }
 }

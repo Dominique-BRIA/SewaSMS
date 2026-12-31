@@ -60,8 +60,6 @@ summary::-webkit-details-marker { display: none; }
 .reg small { display: block; font-size: 13px; line-height: 18px; font-weight: 400; color: #4a4a4a; }
 .reg input { width: 96px; flex: none; padding: 8px 10px; text-align: center; font-weight: 600; border-radius: 12px; appearance: textfield; }
 .reg input::-webkit-inner-spin-button { display: none; }
-.qr { display: block; margin: -12px auto 0; }
-.qr + .note { margin: 0 0 20px; }
 @media (max-width: 1000px) { .deux, .egales { grid-template-columns: minmax(0, 1fr); gap: 30px; } }
 @media (max-width: 760px) {
     body:not(.seul) { display: block; }

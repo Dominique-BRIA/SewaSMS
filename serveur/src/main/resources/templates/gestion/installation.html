@@ -3,26 +3,21 @@
 <head th:replace="~{gestion/cadre :: tete('Premier compte')}"></head>
 <body class="seul">
 <main class="fiche">
-    <h1>Créer le premier compte</h1>
+    <h1>Créer votre compte</h1>
     <p class="avis rouge" role="alert" th:if="${erreur}" th:text="${erreur}"></p>
-    <form method="post" action="/gestion/installation" th:if="${secret == null}">
+    <form method="post" action="/gestion/installation" th:if="${installation == null}">
         <p class="sous">Le code d’installation est affiché par la machine du serveur.</p>
         <label for="installation">Code d’installation</label>
         <input id="installation" name="installation" required autocomplete="off" autofocus>
         <div class="bts"><button class="n">Continuer</button></div>
     </form>
-    <form method="post" action="/gestion/installation" th:if="${secret != null}">
+    <form method="post" action="/gestion/installation" th:if="${installation != null}">
         <input type="hidden" name="installation" th:value="${installation}">
-        <p class="sous">1. Dans une application de codes, comme Google Authenticator, scannez cette image.</p>
-        <img class="qr" th:src="${image}" alt="Image à scanner avec l’application de codes" width="200" height="200">
-        <p class="note">Ou tapez ce secret : <b th:text="${secret}"></b></p>
-        <p class="sous">2. Choisissez votre nom et votre mot de passe.</p>
+        <p class="sous">Il sert à traiter les signalements.</p>
         <label for="nom">Nom</label>
-        <input id="nom" name="nom" th:value="${nom}" required maxlength="40" autocomplete="username">
-        <label for="motDePasse">Mot de passe, 12 caractères au moins</label>
-        <input id="motDePasse" name="motDePasse" type="password" required minlength="12" autocomplete="new-password">
-        <label for="code">Code temporaire affiché par l’application</label>
-        <input id="code" name="code" required inputmode="numeric" autocomplete="one-time-code" maxlength="8">
+        <input id="nom" name="nom" th:value="${nom}" required maxlength="40" autocomplete="username" autofocus>
+        <label for="motDePasse">Mot de passe, 8 caractères au moins</label>
+        <input id="motDePasse" name="motDePasse" type="password" required minlength="8" autocomplete="new-password">
         <div class="bts"><button class="n">Créer le compte</button></div>
     </form>
 </main>
