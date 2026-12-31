@@ -35,8 +35,17 @@ data class Contact(
 ) {
     val peutEcrire get() = etat == EtatContact.NON_VERIFIE || etat == EtatContact.VERIFIE
 
-    /** Faux si les codes étaient différents : rien ne part tant que l'échange n'est pas refait. */
-    val peutComposer get() = etat != EtatContact.SUSPENDU
+    /** Faux pour un numéro court ou un expéditeur en lettres (opérateur, banque) : ni clé, ni photo, ni voix. */
+    val telephone get() = numero.startsWith("+") && numero.length >= 9
+
+    /**
+     * Le mode d'envoi des photos et des voix. Sans réponse de l'autre téléphone, on ne sait pas si le mode standard lui parvient :
+     * on prend celui qui voyage comme un SMS ordinaire.
+     */
+    val voie get() = if (peutEcrire || transport != Transport.BINAIRE) transport else Transport.UNICODE
+
+    /** Faux si les codes étaient différents, tant que l'échange n'est pas refait, et pour un expéditeur en lettres. */
+    val peutComposer get() = etat != EtatContact.SUSPENDU && numero.none { it.isLetter() }
 
     /** Un contact vérifié a changé de téléphone ou réinstallé l'application : l'utilisateur doit le savoir avant de continuer. */
     val cleChangee get() = cleEnAttente != null && clePublique != null && !cleEnAttente.contentEquals(clePublique)
@@ -44,8 +53,11 @@ data class Contact(
 
 enum class Genre { TEXTE, IMAGE, VOIX }
 
-/** ENVOYE : SMS ordinaire confié au réseau. NON_CONFIRME : tout est parti, l'autre téléphone n'a pas accusé réception. */
-enum class EtatMessage { ATTENTE, EN_COURS, RECU, NON_CONFIRME, NON_ENVOYE, ANNULE, ARRIVE, ENVOYE }
+/**
+ * ENVOYE : SMS ordinaire confié au réseau. NON_CONFIRME : tout est parti, l'autre téléphone n'a pas accusé réception.
+ * ILLISIBLE : reçu, mais chiffré avec une clé que ce téléphone n'a plus.
+ */
+enum class EtatMessage { ATTENTE, EN_COURS, RECU, NON_CONFIRME, NON_ENVOYE, ANNULE, ARRIVE, ENVOYE, ILLISIBLE }
 
 /** Ce qui est arrivé à un message après son envoi. */
 enum class Changement {
@@ -224,6 +236,7 @@ interface Stockage {
     fun supprimerContact(numero: String)
 
     fun message(id: Long): Message?
+    /** Du plus ancien au plus récent. */
     fun messages(numero: String): List<Message>
     fun ajouter(m: Message): Long
     fun modifier(m: Message)

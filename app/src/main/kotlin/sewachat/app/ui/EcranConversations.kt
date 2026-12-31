@@ -3,7 +3,12 @@
 package sewachat.app.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import android.content.Context
+import android.content.Intent
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -27,6 +32,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
@@ -43,6 +49,7 @@ import kotlinx.coroutines.withContext
 import sewachat.app.R
 import sewachat.app.Reseau
 import sewachat.protocole.*
+import sewachat.transport.ApplicationSms
 
 private class Ligne(val contact: Contact, val dernier: Message?, val nonLus: Int)
 
@@ -75,6 +82,7 @@ fun EcranConversations(n: Navigation) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
                 if (!cherche) item(key = "entete") { EnteteMessages({ cherche = true }) { n.aller(Ecran.Parametres) } }
                 item(key = "reseau") { BandeauReseau(reseau) }
+                if (!cherche) item(key = "defaut") { PropositionSms() }
                 if (toutes == null) return@LazyColumn
                 if (toutes.isEmpty()) item(key = "vide") {
                     Text(
@@ -131,6 +139,46 @@ private fun EnteteMessages(chercher: () -> Unit, reglages: () -> Unit) = Composi
         Row(Modifier.align(Alignment.TopEnd).padding(top = u * 8, end = 8.dp)) {
             BoutonIcone(R.drawable.ic_settings, "Paramètres", action = reglages)
             BoutonIcone(R.drawable.ic_search, "Rechercher", action = chercher)
+        }
+    }
+}
+
+/** Ouvre le choix de l'application SMS du téléphone. [refuse] est appelé si SewaSmS n'est pas choisi. */
+@Composable
+fun choisirSewaSmS(refuse: () -> Unit): () -> Unit {
+    val app = application
+    val demande = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        app.synchroniser()
+        if (!app.parDefaut.value) refuse()
+    }
+    return { runCatching { demande.launch(ApplicationSms.demande(app)) }.onFailure { refuse() } }
+}
+
+fun ouvrirApplicationsParDefaut(contexte: Context) {
+    runCatching { contexte.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
+        .onFailure { contexte.startActivity(Intent(Settings.ACTION_SETTINGS)) }
+}
+
+@Composable
+private fun PropositionSms() {
+    val app = application
+    val contexte = LocalContext.current
+    val parDefaut by app.parDefaut.collectAsStateWithLifecycle()
+    var masquee by remember { mutableStateOf(System.currentTimeMillis() - app.reglages.propositionReportee < 7 * Moteur.JOUR) }
+    var refus by rememberSaveable { mutableStateOf(false) }
+    val choisir = choisirSewaSmS { refus = true }
+    if (parDefaut || masquee) return
+    Bandeau(
+        R.drawable.ic_message_square,
+        if (refus) "SewaSmS n’a pas été choisi. Vous pouvez le faire dans les réglages du téléphone, « Applications par défaut », puis « SMS »."
+        else "Faites de SewaSmS l’application SMS de ce téléphone. Vos SMS actuels y seront repris. Seuls les MMS ne s’ouvrent pas.",
+    ) {
+        Row(Modifier.padding(start = 16.dp, bottom = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            BoutonPrincipal(if (refus) "Ouvrir les réglages" else "Choisir SewaSmS") { if (refus) ouvrirApplicationsParDefaut(contexte) else choisir() }
+            BoutonLien("Plus tard") {
+                app.reglages.propositionReportee = System.currentTimeMillis()
+                masquee = true
+            }
         }
     }
 }
@@ -195,6 +243,7 @@ private fun RowScope.Resume(l: Ligne) {
         m.changement == Changement.MODIF_ECHEC -> "Modification non envoyée"
         m.changement.supprime -> "Message supprimé"
         m.etat == EtatMessage.NON_ENVOYE -> "Message non envoyé"
+        m.etat == EtatMessage.ILLISIBLE -> "Message illisible"
         m.genre == Genre.TEXTE -> m.texte.replace('\n', ' ')
         m.genre == Genre.VOIX -> "Vous : voix, ${minutes(m.duree)}"
         m.recu -> "Photo"

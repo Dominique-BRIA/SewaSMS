@@ -63,10 +63,82 @@ abstract class Scenarios {
         assertEquals("Tu viens demain ?", n.a.s.message(ids[1])!!.texte)
     }
 
-    @Test fun unInconnuNApparaitPas() {
+    @Test fun tousLesSmsApparaissent() {
         val n = banc()
-        n.a.moteur.recevoirOrdinaire("+237650000009", "Publicité")
-        assertTrue(n.a.s.contacts().isEmpty())
+        for (de in listOf("+237650000009", "MTN", "8787")) n.a.moteur.recevoirOrdinaire(de, "Bonjour de $de") { "Nom de $it" }
+        for (de in listOf("+237650000009", "MTN", "8787")) assertEquals("Bonjour de $de", n.a.s.messages(de).single().texte)
+        assertEquals("Nom de MTN", n.a.s.contact("MTN")!!.nom)
+        n.attendre(20)
+        assertEquals("recevoir ne coûte rien", 0, n.a.envoyes)
+        // On ne répond pas à un nom, et un numéro court ne reçoit que du texte.
+        assertNull(n.a.moteur.envoyerTexte("MTN", "Bonjour"))
+        val court = n.a.s.contact("8787")!!
+        assertEquals("aucune clé pour un numéro court", 1, n.a.moteur.nbSmsTexte(court, "SOLDE"))
+        assertNull(n.a.moteur.envoyerImage("8787", ByteArray(900) { 5 }, Mode.APERCU, null))
+    }
+
+    @Test fun reprendreLesSmsDuTelephone() {
+        val n = banc()
+        n.a.moteur.ouvrir(n.b.numero, "B")
+        n.a.moteur.recevoirOrdinaire(n.b.numero, "Tu viens ?")
+        n.a.moteur.envoyerTexte(n.b.numero, "Oui")
+        n.attendre(10)
+        fun sms(numero: String, recu: Boolean, texte: String, age: Long) =
+            Message(numero = numero, recu = recu, genre = Genre.TEXTE, texte = texte, etat = if (recu) EtatMessage.ARRIVE else EtatMessage.ENVOYE, date = n.heure - age, clair = true)
+        val jour = Moteur.JOUR
+        val anciens = listOf(
+            sms(n.b.numero, true, "Tu viens ?", 9_000), sms(n.b.numero, false, "Oui", 8_000), sms(n.b.numero, true, "Tu viens ?", 3 * jour),
+            sms(n.b.numero, false, "Correction : Oui.", 5_000), sms("MTN", true, "Votre solde", 2 * jour),
+        )
+        repeat(2) { n.a.moteur.importer(anciens) { "Nom de $it" } }
+        assertEquals("rien en double, le plus ancien en premier", listOf("Tu viens ?", "Tu viens ?", "Oui"), n.a.s.messages(n.b.numero).map { it.texte })
+        assertEquals("Votre solde", n.a.s.messages("MTN").single().texte)
+        assertEquals("Nom de MTN", n.a.s.contact("MTN")!!.nom)
+        assertEquals("B", n.contactB.nom)
+    }
+
+    /** La panne vue avec un destinataire sans crédit : le mode standard ne passe pas et son téléphone ne peut pas le dire. */
+    @Test fun mediasSansCreditNiModeStandard() {
+        for (graine in 1..10) {
+            val n = banc(graine = graine)
+            n.bloques = setOf(Transport.BINAIRE)
+            n.b.issue = Issue.REFUSE
+            n.a.moteur.ouvrir(n.b.numero, "B")
+            val photo = Random(3).nextBytes(n.a.moteur.budget(n.contactB, Mode.APERCU))
+            val son = voix(10, 1500)
+            n.a.moteur.envoyerImage(n.b.numero, photo, Mode.APERCU, null)
+            n.a.moteur.envoyerVoix(n.b.numero, son)
+            // Un SMS de chaque média se perd.
+            var perdus = 0
+            val vus = HashMap<Int, Int>()
+            n.saboter = { o ->
+                val t = Trame.lire(o)
+                if (t != null && t.type.clair && vus.merge(t.tid, 1, Int::plus) == 1 + graine % 5) ByteArray(1).also { perdus++ } else o
+            }
+            n.attendre(300)
+            assertEquals(2, perdus)
+            assertArrayEquals(photo, n.b.s.lireImage(n.recusParB().single { it.genre == Genre.IMAGE }.image!!))
+            assertArrayEquals(son, n.b.s.lireImage(n.recusParB().single { it.genre == Genre.VOIX }.image!!))
+            assertEquals("rien n'est parti de chez lui", 0, n.b.envoyes)
+        }
+    }
+
+    @Test fun applicationReinstalleeSansCredit() {
+        val n = banc()
+        n.lier()
+        n.b.reinstaller(stockage("b2"))
+        n.b.issue = Issue.REFUSE
+        n.a.moteur.envoyerImage(n.b.numero, ByteArray(900) { 5 }, Mode.APERCU, null)
+        n.attendre(300)
+        assertEquals("le destinataire est prévenu, une seule fois", EtatMessage.ILLISIBLE, n.recusParB().single().etat)
+        // Il recharge : les téléphones se relient et la suite est chiffrée.
+        n.b.issue = Issue.ENVOYE
+        n.b.moteur.envoyerTexte(n.a.numero, "Reçu")
+        n.attendre(60)
+        assertTrue(n.contactB.peutEcrire)
+        n.a.moteur.envoyerTexte(n.b.numero, "Parfait")
+        n.attendre(30)
+        assertTrue(n.recusParB().last().let { it.texte == "Parfait" && !it.clair })
     }
 
     @Test fun destinataireSansCredit() {

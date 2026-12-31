@@ -2,6 +2,7 @@
 
 SewaSmS est une messagerie Android qui échange des textes, des photos et des messages vocaux par SMS, sans Internet.
 
+- Tous les SMS du téléphone s'affichent dans SewaSmS, qui peut devenir son application SMS par défaut. Les MMS ne sont pas pris en charge.
 - Une photo part en aperçu de 8 SMS environ. Le destinataire peut ensuite demander la version nette.
 - Un message vocal de 10 secondes part en 14 SMS environ. Il dure une minute au plus, et vous pouvez l'écouter avant de l'envoyer.
 - Les messages sont chiffrés entre deux téléphones qui ont SewaSmS. Sans SewaSmS en face, les textes partent en SMS ordinaires. Un code de 24 chiffres, à comparer de vive voix, garantit l'identité du contact.
@@ -21,7 +22,7 @@ Google Play Protect bloque l'installation directe des applications qui lisent le
 Touchez ensuite « Nouveau message », choisissez un contact et écrivez.
 
 - **Votre contact a SewaSmS** : les deux téléphones se relient seuls au premier message, qui coûte 1 SMS de plus. La suite est chiffrée.
-- **Il ne l'a pas, ou n'a plus de SMS pour répondre** : rien n'est bloqué. Vos textes partent en SMS ordinaires, non chiffrés. Vos photos et vos messages vocaux partent aussi, mais ils ne s'ouvrent que dans SewaSmS.
+- **Il ne l'a pas, ou n'a plus de SMS pour répondre** : rien n'est bloqué. Vos textes partent en SMS ordinaires, non chiffrés. Vos photos et vos messages vocaux partent aussi, mais ils ne s'ouvrent que dans SewaSmS. Ailleurs, ils s'affichent comme des SMS illisibles.
 - **Le bouton de droite est un micro** tant que rien n'est écrit. Touchez-le pour enregistrer, ou gardez-le enfoncé et relâchez pour envoyer. Glissez vers la gauche pour annuler.
 - **Un appui long** sur un message permet de le copier, de le modifier, de le renvoyer ou de le supprimer. Un appui long sur une conversation permet de la supprimer.
 

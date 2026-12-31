@@ -191,7 +191,7 @@ class Dictee(private val app: App) {
             val son = app.enregistreur.arreter()
             val c = app.base.contact(e.numero)
             val octets = if (son == null || c == null) null
-            else CodecVoix.encoder(son, app.reglages.choix.value.voix.q, c.transport.capacite, Moteur.SURCOUT, app.moteur.budget(c, Mode.DETAILLEE))
+            else CodecVoix.encoder(son, app.reglages.choix.value.voix.q, c.voie.capacite, Moteur.SURCOUT, app.moteur.budget(c, Mode.DETAILLEE))
             val vocal = octets?.takeIf { it.isNotEmpty() }?.let { CodecVoix.decoder(it) }?.let { Vocal(it) }
             // Abandonné pendant ce temps.
             if (_etat.value !== attente) return@launch

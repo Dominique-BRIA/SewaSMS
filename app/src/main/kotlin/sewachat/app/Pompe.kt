@@ -24,6 +24,7 @@ class Pompe(
     private val emetteur: EmetteurSms,
     private val preparer: suspend () -> Unit,
     private val reveiller: (Long) -> Unit,
+    private val noterEnvoi: (String, String) -> Unit,
 ) {
     val occupee = MutableStateFlow(false)
     val reseau = MutableStateFlow(Reseau.DISPONIBLE)
@@ -64,6 +65,7 @@ class Pompe(
                     val issue = emetteur.envoyer(sms)
                     dernier = debut
                     moteur.resultat(sms, issue, SystemClock.elapsedRealtime() - debut)
+                    if (issue == Issue.ENVOYE) sms.texte?.let { noterEnvoi(sms.numero, it) }
                     reseau.value = if (issue == Issue.PAS_DE_RESEAU) Reseau.ABSENT else Reseau.DISPONIBLE
                     if (issue == Issue.PAS_DE_RESEAU && ++absences >= 20) {
                         // Longue coupure : on laisse le téléphone dormir et on réessaie plus tard.

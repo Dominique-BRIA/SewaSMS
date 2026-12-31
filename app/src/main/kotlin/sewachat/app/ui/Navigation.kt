@@ -5,7 +5,8 @@ import androidx.compose.runtime.mutableStateListOf
 
 sealed interface Ecran {
     data object Conversations : Ecran
-    data class Conversation(val numero: String) : Ecran
+    /** [texte] : déjà écrit dans la zone de saisie, jamais envoyé seul. */
+    data class Conversation(val numero: String, val texte: String = "") : Ecran
     data class EnvoiPhoto(val numero: String, val uri: Uri) : Ecran
     data object NouveauMessage : Ecran
     data class Fiche(val numero: String) : Ecran

@@ -41,6 +41,7 @@ class App : Application(), Destinataire, Evenements {
     lateinit var reglages: Reglages private set
     lateinit var repertoire: Repertoire private set
     lateinit var photos: Photos private set
+    lateinit var smsDuTelephone: SmsDuTelephone private set
     lateinit var vocaux: Vocaux private set
     lateinit var enregistreur: Enregistreur private set
     lateinit var lecteur: Lecteur private set
@@ -50,12 +51,17 @@ class App : Application(), Destinataire, Evenements {
     lateinit var notifications: Notifications private set
     private lateinit var maCle: ByteArray
     private val calcul = Mutex()
+    private val reprise = Mutex()
+
+    /** SewaSmS est l'application SMS du téléphone. */
+    val parDefaut = MutableStateFlow(false)
 
     override fun onCreate() {
         super.onCreate()
         base = BaseSqlite(this)
         reglages = Reglages(this)
         repertoire = Repertoire(this)
+        smsDuTelephone = SmsDuTelephone(this, repertoire)
         photos = Photos(this, base)
         vocaux = Vocaux(base)
         enregistreur = Enregistreur(this)
@@ -65,7 +71,7 @@ class App : Application(), Destinataire, Evenements {
         val cles = reglages.cles()
         maCle = cles.publique
         moteur = Moteur(base, cles, System::currentTimeMillis, this)
-        pompe = Pompe(portee, moteur, EmetteurSms(this), ::preparerNette, ::programmerReveil)
+        pompe = Pompe(portee, moteur, EmetteurSms(this), ::preparerNette, ::programmerReveil, smsDuTelephone::noterEnvoi)
         val verrou = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "sewachat:envoi")
         verrou.setReferenceCounted(false)
         portee.launch {
@@ -77,7 +83,24 @@ class App : Application(), Destinataire, Evenements {
             }
         }
         portee.launch { base.purgerOriginaux(System.currentTimeMillis() - 7 * Moteur.JOUR) }
+        synchroniser()
         if (smsAutorises) pompe.relancer()
+    }
+
+    /** Suit le choix de l'application SMS du téléphone, reprend les SMS déjà présents et les noms ajoutés au répertoire. */
+    fun synchroniser() {
+        parDefaut.value = smsDuTelephone.parDefaut
+        portee.launch {
+            reprise.withLock {
+                if (!parDefaut.value) reglages.smsRepris = false
+                else if (!reglages.smsRepris) smsDuTelephone.lire(3000)?.let { anciens ->
+                    val noms = anciens.map { it.numero }.distinct().associateWith { repertoire.nomOuNumero(it) }
+                    moteur.importer(anciens) { noms.getValue(it) }
+                    reglages.smsRepris = true
+                }
+                if (repertoire.autorise) for (c in base.contacts()) if (c.nom == Repertoire.afficher(c.numero)) repertoire.nom(c.numero)?.let { moteur.renommer(c.numero, it) }
+            }
+        }
     }
 
     val smsAutorises
@@ -98,7 +121,7 @@ class App : Application(), Destinataire, Evenements {
         portee.launch {
             try {
                 val numero = repertoire.international(expediteur) ?: return@launch
-                moteur.recevoir(numero, transport, octets) { repertoire.nom(it) ?: Repertoire.afficher(it) }
+                moteur.recevoir(numero, transport, octets) { repertoire.nomOuNumero(it) }
             } finally {
                 fini()
             }
@@ -108,11 +131,37 @@ class App : Application(), Destinataire, Evenements {
     override fun ordinaireRecu(expediteur: String, texte: String, fini: () -> Unit) {
         portee.launch {
             try {
-                repertoire.international(expediteur)?.let { moteur.recevoirOrdinaire(it, texte) }
+                recevoirTexte(expediteur, texte)
             } finally {
                 fini()
             }
         }
+    }
+
+    override fun mmsRecu(expediteur: String?, fini: () -> Unit) {
+        portee.launch {
+            try {
+                recevoirTexte(expediteur ?: "MMS", "MMS reçu. SewaSmS ne peut pas l’ouvrir.")
+            } finally {
+                fini()
+            }
+        }
+    }
+
+    /** Quand une autre application est celle des SMS du téléphone, elle notifie et enregistre déjà ce texte. */
+    private fun recevoirTexte(expediteur: String, texte: String) {
+        moteur.recevoirOrdinaire(repertoire.adresse(expediteur), texte, smsDuTelephone.parDefaut) { repertoire.nomOuNumero(it) }
+        smsDuTelephone.noterReception(expediteur, texte)
+    }
+
+    fun supprimerConversation(numero: String) {
+        moteur.supprimerConversation(numero)
+        smsDuTelephone.effacerConversation(numero)
+    }
+
+    fun supprimerMessage(m: Message) {
+        moteur.supprimerMessage(m.id)
+        smsDuTelephone.effacer(m)
     }
 
     private suspend fun preparerNette() {

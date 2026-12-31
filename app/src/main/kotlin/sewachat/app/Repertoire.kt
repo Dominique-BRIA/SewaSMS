@@ -35,8 +35,13 @@ class Repertoire(private val contexte: Context) {
         }
     }
 
+    /** La clé d'une conversation : le numéro international, ou l'expéditeur tel quel (« MTN », « 8787 »). */
+    fun adresse(expediteur: String): String = international(expediteur) ?: expediteur.trim()
+
+    fun nomOuNumero(numero: String): String = nom(numero) ?: afficher(numero)
+
     fun nom(numero: String): String? {
-        if (!autorise) return null
+        if (!autorise || numero.any { it.isLetter() }) return null
         val uri = Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(numero))
         return contexte.contentResolver.query(uri, arrayOf(ContactsContract.PhoneLookup.DISPLAY_NAME), null, null, null)
             ?.use { if (it.moveToFirst()) it.getString(0) else null }
@@ -59,7 +64,8 @@ class Repertoire(private val contexte: Context) {
     companion object {
         /** +237699000001 devient +237 6 99 00 00 01. */
         fun afficher(numero: String): String =
-            if (numero.startsWith("+237") && numero.length == 13) "+237 ${numero[4]} " + numero.drop(5).chunked(2).joinToString(" ")
+            if (!numero.startsWith("+")) numero
+            else if (numero.startsWith("+237") && numero.length == 13) "+237 ${numero[4]} " + numero.drop(5).chunked(2).joinToString(" ")
             else PhoneNumberUtils.formatNumber(numero, Locale.getDefault().country) ?: numero
     }
 }

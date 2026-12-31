@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import sewachat.protocole.Contact
+import sewachat.protocole.EtatMessage
 import sewachat.protocole.EtatNette
 import sewachat.protocole.Genre
 import sewachat.protocole.Message
@@ -38,6 +39,7 @@ class Notifications(private val c: Context) {
             m.genre == Genre.IMAGE && m.nette == EtatNette.OBTENUE -> "Version nette reçue"
             m.genre == Genre.IMAGE -> "Photo reçue"
             m.genre == Genre.VOIX -> "Message vocal reçu"
+            m.etat == EtatMessage.ILLISIBLE -> "Message illisible sur ce téléphone"
             c.app.reglages.choix.value.texteNotifie -> m.texte
             else -> "Nouveau message"
         },

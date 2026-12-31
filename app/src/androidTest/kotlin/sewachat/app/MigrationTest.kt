@@ -45,6 +45,10 @@ class MigrationTest {
             assertEquals(Changement.AUCUN, retenu.changement)
             assertEquals(0, retenu.duree)
             assertEquals(EtatMessage.ATTENTE, b.messages("+237650000002").single().etat)
+            // Un SMS repris du téléphone se range à sa date, avant les messages déjà là.
+            b.ajouter(Message(numero = "+237650000001", recu = true, genre = Genre.TEXTE, texte = "Ancien", etat = EtatMessage.ARRIVE, date = 0, clair = true))
+            assertEquals(listOf("Ancien", "Salut"), b.messages("+237650000001").map { it.texte })
+            assertEquals("Salut", b.derniersMessages().single { it.numero == "+237650000001" }.texte)
         }
     }
 }

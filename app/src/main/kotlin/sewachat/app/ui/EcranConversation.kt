@@ -63,13 +63,13 @@ import sewachat.protocole.*
 private class Fil(val contact: Contact?, val messages: List<Message>, val transferts: List<Transfert>)
 
 @Composable
-fun EcranConversation(n: Navigation, numero: String) {
+fun EcranConversation(n: Navigation, numero: String, prerempli: String = "") {
     val app = application
     val fil by donnees<Fil?>(null, numero) {
         Fil(base.contact(numero), base.messages(numero), base.transfertsActifs().filter { it.numero == numero })
     }
     val reseau by app.pompe.reseau.collectAsStateWithLifecycle()
-    var texte by rememberSaveable(numero) { mutableStateOf("") }
+    var texte by rememberSaveable(numero, prerempli) { mutableStateOf(prerempli) }
     var menu by remember { mutableStateOf(false) }
     var supprimer by remember { mutableStateOf(false) }
     var aEffacer by remember { mutableStateOf<Message?>(null) }
@@ -197,11 +197,14 @@ fun EcranConversation(n: Navigation, numero: String) {
                 texte = ""
                 app.agir { moteur.envoyerTexte(numero, t) }
             }
-        } else Spacer(Modifier.navigationBarsPadding())
+        } else Text(
+            if (c.etat == EtatContact.SUSPENDU) "" else "Vous ne pouvez pas répondre à cet expéditeur.",
+            Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp), style = Style.moyen, color = couleurs.secondaire, textAlign = TextAlign.Center,
+        )
     }
     avertirVoix?.let { octets ->
         Confirmation(
-            "Envoyer le message vocal", "${prenom(c.nom)} ne pourra l’écouter que si SewaSmS est installé sur son téléphone. Il part sans chiffrement.",
+            "Envoyer le message vocal", "${prenom(c.nom)} ne pourra l’écouter que si SewaSmS est installé sur son téléphone. Sinon, des SMS illisibles s’afficheront. Il part sans chiffrement.",
             "Envoyer quand même, ${sms(app.moteur.nbSmsVoix(c, octets.size))}", "Annuler", { avertirVoix = null }, efface = false,
         ) {
             app.dictee.abandonner()
@@ -218,7 +221,7 @@ fun ConfirmerSuppression(c: Contact, fermer: () -> Unit, apres: () -> Unit) {
     Confirmation(
         "Supprimer la conversation", "Tous les messages échangés avec ${prenom(c.nom)} seront effacés de ce téléphone, photos et voix comprises.", "Supprimer", "Garder", fermer,
     ) {
-        app.agir { moteur.supprimerConversation(c.numero) }
+        app.agir { supprimerConversation(c.numero) }
         apres()
     }
 }
@@ -235,7 +238,7 @@ private fun BandeauContact(c: Contact) {
         c.etat == EtatContact.SUSPENDU -> Bandeau(
             R.drawable.ic_circle_alert, "Les codes étaient différents. Vos messages pourraient être lus par quelqu’un d’autre.",
         ) { BoutonBandeau("Recommencer, 1 SMS", relier) }
-        !c.peutEcrire -> Bandeau(R.drawable.ic_message_square, "SMS ordinaires : certaines fonctions sont limitées.") {
+        c.telephone && !c.peutEcrire -> Bandeau(R.drawable.ic_message_square, "SMS ordinaires : certaines fonctions sont limitées.") {
             BoutonLien("En savoir plus", Modifier.padding(start = 36.dp)) { detail = true }
         }
     }
@@ -246,7 +249,7 @@ private fun BandeauContact(c: Contact) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("SewaSmS n’a pas encore reçu de réponse du téléphone ${avec("de", qui)}. Vous pouvez écrire sans attendre.", style = Style.moyen)
                 Text("Vos textes partent en SMS ordinaires, sans chiffrement.", style = Style.moyen)
-                Text("Vos photos et vos messages vocaux partent aussi, mais $qui ne les recevra que si SewaSmS est sur son téléphone.", style = Style.moyen)
+                Text("Vos photos et vos messages vocaux partent aussi, mais $qui ne les ouvrira que si SewaSmS est sur son téléphone. Sinon, des SMS illisibles s’affichent.", style = Style.moyen)
                 Text("Vous ne saurez pas si un message est reçu, et vous ne pourrez pas l’effacer à distance.", style = Style.moyen)
                 Text("Tout s’active seul dès que son téléphone répond.", style = Style.moyen)
             }
@@ -288,7 +291,7 @@ private fun SupprimerMessage(c: Contact, m: Message, fermer: () -> Unit) {
                 }
                 BoutonLien(if (pourTous) "Supprimer pour moi" else "Supprimer", couleur = couleurs.erreur, souligne = false) {
                     fermer()
-                    app.agir { moteur.supprimerMessage(m.id) }
+                    app.agir { supprimerMessage(m) }
                 }
                 BoutonLien("Garder", couleur = couleurs.texte, souligne = false, action = fermer)
             }
@@ -322,7 +325,7 @@ private fun Saisie(
         ) {
             if (dictee != null) LigneDictee(c, dictee)
             else {
-                if (!modification) Box(
+                if (!modification && c.telephone) Box(
                     Modifier.size(56.dp).clip(CircleShape).background(Noir).border(1.dp, bord, CircleShape).clickable(role = Role.Button, onClick = photo), Alignment.Center,
                 ) { Icone(R.drawable.ic_image, 24.dp, Color.White, "Joindre une photo") }
                 CompositionLocalProvider(LocalCouleurs provides Sombre) {
@@ -333,7 +336,7 @@ private fun Saisie(
                 }
             }
             // Le même bouton du début à la fin : le doigt peut y rester pendant tout l'enregistrement.
-            val micro = texte.isBlank() && !modification
+            val micro = texte.isBlank() && !modification && c.telephone
             BoutonAction(
                 micro, dictee, if (modification) "Envoyer la modification" else "Envoyer",
                 if (dictee != null) dictee.etape != Dictee.Etape.PREPARATION else micro || nb > 0, commencer, envoyerVoix, envoyer,
@@ -370,7 +373,7 @@ private fun BulleMessage(n: Navigation, c: Contact, m: Message, envoi: Transfert
                     menu = false
                     action()
                 })
-            if (m.genre == Genre.TEXTE && !m.changement.supprime) Choix("Copier") { presse.setText(AnnotatedString(m.texte)) }
+            if (m.genre == Genre.TEXTE && !m.changement.supprime && m.etat != EtatMessage.ILLISIBLE) Choix("Copier") { presse.setText(AnnotatedString(m.texte)) }
             if (app.moteur.peutCorriger(c, m)) Choix("Modifier", action = corriger)
             if (!m.recu && c.peutComposer && !m.changement.supprime && (m.etat == EtatMessage.NON_CONFIRME || m.etat == EtatMessage.NON_ENVOYE || m.etat == EtatMessage.ANNULE))
                 Choix("Renvoyer") { app.agir { moteur.renvoyer(m.id) } }
@@ -387,7 +390,10 @@ private fun BulleMessage(n: Navigation, c: Contact, m: Message, envoi: Transfert
             Text(heure(m.date), Modifier.align(Alignment.End).padding(top = 4.dp), style = Style.petit, color = couleurs.secondaire)
             return@Bulle
         }
-        if (m.genre == Genre.TEXTE) Text(m.texte, style = Style.normal, color = couleurs.texte)
+        if (m.etat == EtatMessage.ILLISIBLE) Text(
+            "Message illisible sur ce téléphone. Écrivez à ${prenom(c.nom)} dès que vous avez du crédit : la suite s’affichera.", style = Style.normal, color = couleurs.secondaire,
+        )
+        else if (m.genre == Genre.TEXTE) Text(m.texte, style = Style.normal, color = couleurs.texte)
         else if (m.genre == Genre.VOIX) LectureVocale(m, couleurs.texte, couleurs.bordureChamp, couleurs.action, couleurs.surAction)
         else {
             Vignette(m, { menu = true }) { n.aller(Ecran.PleinEcran(m.id)) }
@@ -437,7 +443,7 @@ private fun EtatEnvoi(m: Message, envoi: Transfert?) {
         EtatMessage.ENVOYE, EtatMessage.NON_CONFIRME -> Etat(R.drawable.ic_check, "Envoyé")
         EtatMessage.NON_ENVOYE -> Etat(R.drawable.ic_circle_alert, "Non envoyé", c.erreur)
         EtatMessage.ANNULE -> Etat(R.drawable.ic_x, "Annulé")
-        EtatMessage.ARRIVE -> Unit
+        EtatMessage.ARRIVE, EtatMessage.ILLISIBLE -> Unit
     }
 }
 

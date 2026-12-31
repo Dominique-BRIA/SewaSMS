@@ -16,6 +16,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import sewachat.app.ui.*
 
 class MainActivity : ComponentActivity() {
@@ -50,7 +54,7 @@ class MainActivity : ComponentActivity() {
         BackHandler(n.pile.size > 1) { n.retour() }
         when (val e = n.pile.last()) {
             Ecran.Conversations -> EcranConversations(n)
-            is Ecran.Conversation -> EcranConversation(n, e.numero)
+            is Ecran.Conversation -> EcranConversation(n, e.numero, e.texte)
             is Ecran.EnvoiPhoto -> EcranEnvoiPhoto(n, e.numero, e.uri)
             Ecran.NouveauMessage -> EcranNouveauMessage(n)
             is Ecran.Fiche -> EcranFiche(n, e.numero)
@@ -69,6 +73,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         verifier()
+        app.synchroniser()
     }
 
     override fun onNewIntent(i: Intent) {
@@ -79,5 +84,12 @@ class MainActivity : ComponentActivity() {
 
     private fun suivre(i: Intent?) {
         i?.getStringExtra(Notifications.NUMERO)?.let { app.navigation.accueil(Ecran.Conversation(it)) }
+        // « Envoyer un SMS » touché dans une autre application : rien ne part sans un geste de l'utilisateur.
+        val lien = LienSms.lire(i) ?: return
+        if (lien.adresse.isEmpty()) return app.navigation.accueil(Ecran.NouveauMessage)
+        lifecycleScope.launch {
+            val numero = withContext(Dispatchers.IO) { app.repertoire.adresse(lien.adresse).also { app.moteur.ouvrir(it, app.repertoire.nomOuNumero(it)) } }
+            app.navigation.accueil(Ecran.Conversation(numero, lien.texte))
+        }
     }
 }

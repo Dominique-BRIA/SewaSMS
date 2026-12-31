@@ -65,7 +65,7 @@ fun EcranEnvoiPhoto(n: Navigation, numero: String, uri: Uri) {
         photo = withContext(Dispatchers.IO) { runCatching { app.photos.ouvrir(uri) }.getOrNull() }
         if (photo == null) erreur = "Cette photo ne peut pas être ouverte. Choisissez-en une autre."
     }
-    LaunchedEffect(photo, mode, c?.transport) {
+    LaunchedEffect(photo, mode, c?.voie) {
         val p = photo ?: return@LaunchedEffect
         if (c == null || pretes[mode] != null) return@LaunchedEffect
         val m = mode
@@ -126,7 +126,7 @@ fun EcranEnvoiPhoto(n: Navigation, numero: String, uri: Uri) {
             "Envoyer $cout", Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp), R.drawable.ic_send_horizontal, actif = prete != null && c.peutComposer,
         ) { if (c.peutEcrire) envoyer() else avertir = true }
         if (avertir) Confirmation(
-            "Envoyer la photo", "$qui ne verra cette photo que si SewaSmS est installé sur son téléphone. Elle part sans chiffrement.",
+            "Envoyer la photo", "$qui ne verra cette photo que si SewaSmS est installé sur son téléphone. Sinon, des SMS illisibles s’afficheront. Elle part sans chiffrement.",
             "Envoyer quand même, $cout", "Annuler", { avertir = false }, efface = false,
         ) { envoyer() }
     }

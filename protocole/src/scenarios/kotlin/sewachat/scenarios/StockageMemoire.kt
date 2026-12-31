@@ -19,7 +19,7 @@ class StockageMemoire : Stockage {
     override fun enregistrer(c: Contact) { contacts[c.numero] = c }
     override fun supprimerContact(numero: String) { contacts.remove(numero) }
     override fun message(id: Long) = messages[id]
-    override fun messages(numero: String) = messages.values.filter { it.numero == numero }
+    override fun messages(numero: String) = messages.values.filter { it.numero == numero }.sortedWith(compareBy({ it.date }, { it.id }))
     override fun ajouter(m: Message) = (++suite).also { messages[it] = m.copy(id = it) }
     override fun modifier(m: Message) { messages[m.id] = m }
     override fun supprimerMessages(numero: String) { messages.values.removeAll { it.numero == numero } }

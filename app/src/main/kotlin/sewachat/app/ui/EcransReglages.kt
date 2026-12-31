@@ -74,11 +74,22 @@ fun EcranParametres(n: Navigation) {
     val energie = remember { contexte.getSystemService(PowerManager::class.java) }
     var libre by remember { mutableStateOf(energie.isIgnoringBatteryOptimizations(contexte.packageName)) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { libre = energie.isIgnoringBatteryOptimizations(contexte.packageName) }
+    val parDefaut by app.parDefaut.collectAsStateWithLifecycle()
+    var refus by rememberSaveable { mutableStateOf(false) }
+    val choisir = choisirSewaSmS { refus = true }
     fun nb(m: Mode) = m.k + Parite.optimale(m.k, 0.03)
 
     Column(Modifier.fillMaxSize()) {
         Barre("Paramètres", retour = n::retour)
         Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 24.dp)) {
+            Titre("SMS du téléphone")
+            Carte {
+                if (parDefaut) LigneOuvrir("Application SMS du téléphone", "SewaSmS reçoit tous vos SMS. Les MMS ne s’ouvrent pas.") { ouvrirApplicationsParDefaut(contexte) }
+                else LigneOuvrir(
+                    "Choisir SewaSmS pour tous vos SMS",
+                    if (refus) "SewaSmS n’a pas été choisi. Touchez ici pour ouvrir les réglages, puis « SMS »." else "Vos SMS actuels seront repris. Les MMS ne s’ouvrent pas.",
+                ) { if (refus) ouvrirApplicationsParDefaut(contexte) else choisir() }
+            }
             Titre("Photos")
             Carte {
                 LigneOuvrir("Qualité proposée", "${choix.qualite.libelle}, ${sms(nb(choix.qualite))}") { qualites = !qualites }

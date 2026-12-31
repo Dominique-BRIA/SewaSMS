@@ -10,7 +10,7 @@ import java.io.File
 import java.util.UUID
 
 /** La base du téléphone. [nom] null : base en mémoire, pour les essais. */
-class BaseSqlite(contexte: Context, nom: String? = "sewachat.db") : SQLiteOpenHelper(contexte, nom, null, 4), Stockage {
+class BaseSqlite(contexte: Context, nom: String? = "sewachat.db") : SQLiteOpenHelper(contexte, nom, null, 5), Stockage {
     private val dossier = File(contexte.filesDir, if (nom == null) "images-essai" else "images").apply { mkdirs() }
     private val db by lazy { writableDatabase }
 
@@ -25,7 +25,7 @@ class BaseSqlite(contexte: Context, nom: String? = "sewachat.db") : SQLiteOpenHe
                date_demande INTEGER NOT NULL, compteur INTEGER NOT NULL, date INTEGER NOT NULL, lu INTEGER NOT NULL,
                clair INTEGER NOT NULL DEFAULT 0, changement TEXT NOT NULL DEFAULT 'AUCUN',
                duree INTEGER NOT NULL DEFAULT 0)""",
-            "CREATE INDEX message_numero ON message(numero, id)",
+            "CREATE INDEX message_date ON message(numero, date, id)",
             """CREATE TABLE transfert(id INTEGER PRIMARY KEY AUTOINCREMENT, numero TEXT NOT NULL, id_message INTEGER, sortant INTEGER NOT NULL,
                type TEXT NOT NULL, reponse INTEGER NOT NULL, compteur INTEGER NOT NULL, k INTEGER NOT NULL, taille INTEGER NOT NULL,
                transport TEXT NOT NULL, etat TEXT NOT NULL, bloc BLOB, prochain INTEGER NOT NULL, objectif INTEGER NOT NULL,
@@ -57,6 +57,11 @@ class BaseSqlite(contexte: Context, nom: String? = "sewachat.db") : SQLiteOpenHe
             )
         }
         if (de < 4) db.execSQL("ALTER TABLE message ADD COLUMN duree INTEGER NOT NULL DEFAULT 0")
+        // Les SMS repris du téléphone sont plus anciens que ceux déjà affichés : l'ordre est celui des dates.
+        if (de < 5) {
+            db.execSQL("DROP INDEX IF EXISTS message_numero")
+            db.execSQL("CREATE INDEX IF NOT EXISTS message_date ON message(numero, date, id)")
+        }
     }
 
     override fun <T> transaction(bloc: () -> T): T {
@@ -144,12 +149,15 @@ class BaseSqlite(contexte: Context, nom: String? = "sewachat.db") : SQLiteOpenHe
     )
 
     override fun message(id: Long) = lire("SELECT * FROM message WHERE id=?", id, f = versMessage).firstOrNull()
-    override fun messages(numero: String) = lire("SELECT * FROM message WHERE numero=? ORDER BY id", numero, f = versMessage)
-    fun derniersMessages() = lire("SELECT * FROM message WHERE id IN (SELECT MAX(id) FROM message GROUP BY numero)", f = versMessage)
+    override fun messages(numero: String) = lire("SELECT * FROM message WHERE numero=? ORDER BY date, id", numero, f = versMessage)
+    fun derniersMessages() = lire(
+        "SELECT * FROM message WHERE id IN (SELECT (SELECT id FROM message WHERE numero=n.numero ORDER BY date DESC, id DESC LIMIT 1) FROM (SELECT DISTINCT numero FROM message) n)",
+        f = versMessage,
+    )
     fun nonLus(): Map<String, Int> =
         lire("SELECT numero, COUNT(*) AS n FROM message WHERE lu=0 GROUP BY numero") { texte("numero") to entier("n") }.toMap()
     fun chercher(texte: String): List<Message> =
-        lire("SELECT * FROM message WHERE texte LIKE ? ESCAPE '\\' ORDER BY id DESC LIMIT 50", "%" + texte.replace(Regex("([\\\\%_])"), "\\\\$1") + "%", f = versMessage)
+        lire("SELECT * FROM message WHERE texte LIKE ? ESCAPE '\\' ORDER BY date DESC, id DESC LIMIT 50", "%" + texte.replace(Regex("([\\\\%_])"), "\\\\$1") + "%", f = versMessage)
 
     override fun ajouter(m: Message) = db.insertOrThrow("message", null, valeurs(m))
     override fun modifier(m: Message) { db.update("message", valeurs(m), "id=?", arrayOf(m.id.toString())) }

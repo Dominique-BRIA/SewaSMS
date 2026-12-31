@@ -70,6 +70,8 @@ class EcransTest {
         b.enregistrer(Contact(maman, "Maman", EtatContact.NON_VERIFIE, clePublique = cle))
         // Paul et Aline n'ont pas SewaSmS, ou pas encore répondu.
         b.enregistrer(Contact(paul, "Paul Essomba", EtatContact.ATTENTE, dateCle = t, nbCles = 1))
+        b.enregistrer(Contact("MTN", "MTN", EtatContact.NOUVEAU))
+        b.enregistrer(Contact("8787", "8787", EtatContact.NOUVEAU))
         b.enregistrer(Contact(aline, "Aline Ngo", EtatContact.ATTENTE, dateCle = t - 86_400_000, nbCles = 3))
         val apercu = b.ecrireImage(Codec.encoder(photo, 1005)!!)
         fun texte(n: String, recu: Boolean, s: String, age: Int, e: EtatMessage = if (recu) EtatMessage.ARRIVE else EtatMessage.RECU, lu: Boolean = true) =
@@ -88,7 +90,10 @@ class EcransTest {
         voix(maman, true, 24, 1500, lu = false)
         texte(paul, false, "Bonjour Paul, c’est mon nouveau numéro", 1, EtatMessage.ENVOYE)
         texte(aline, false, "Tu as le bus de 17 h ?", 1700, EtatMessage.NON_ENVOYE)
+        texte("MTN", true, "Votre forfait SMS expire demain.", 3000)
+        texte("8787", true, "Répondez OUI pour confirmer.", 3100)
         app.reglages.performances = null
+        app.reglages.propositionReportee = 0
         app.version.value++
     }
 
@@ -198,6 +203,61 @@ class EcransTest {
         photographier("10-performances")
         ecran.onNodeWithText("Partager le résultat").performScrollTo()
         photographier("11-performances-resultat")
+    }
+
+    private fun attendreAbsence(texte: String) = ecran.waitUntil(15_000) { ecran.onAllNodesWithText(texte, substring = true).fetchSemanticsNodes().isEmpty() }
+
+    @Test fun expediteursQuiNeSontPasDesTelephones() {
+        aller(Ecran.Conversation("MTN"))
+        attendre("Vous ne pouvez pas répondre à cet expéditeur.")
+        photographier("40-operateur")
+        assertEquals(0, ecran.onAllNodesWithText("SMS ordinaires", substring = true).fetchSemanticsNodes().size)
+        aller(Ecran.Conversation("8787"))
+        attendre("Répondez OUI")
+        assertEquals("ni photo ni voix vers un numéro court", 0, ecran.onAllNodesWithContentDescription("Joindre une photo").fetchSemanticsNodes().size)
+        ecran.onNode(hasSetTextAction()).performTextInput("OUI")
+        attendre("1 SMS")
+        photographier("41-numero-court")
+        aller(Ecran.NouveauMessage)
+        attendre("Aline Ngo")
+        assertEquals(0, ecran.onAllNodesWithText("MTN").fetchSemanticsNodes().size)
+    }
+
+    @Test fun smsRecuDUnInconnu() {
+        aller(Ecran.Conversations)
+        attendre("Junior Mbarga")
+        app.moteur.recevoirOrdinaire("+237671000009", "Bonjour, c’est le plombier") { app.repertoire.nomOuNumero(it) }
+        attendre("c’est le plombier")
+        attendre("+237 6 71 00 00 09")
+    }
+
+    @Test fun messageIllisible() {
+        app.base.ajouter(Message(numero = paul, recu = true, genre = Genre.TEXTE, etat = EtatMessage.ILLISIBLE, date = System.currentTimeMillis(), lu = true, clair = true))
+        app.version.value++
+        aller(Ecran.Conversations)
+        attendre("Message illisible")
+        aller(Ecran.Conversation(paul))
+        attendre("Message illisible sur ce téléphone.")
+        photographier("42-illisible")
+    }
+
+    @Test fun reporterLaProposition() {
+        aller(Ecran.Conversations)
+        attendre("Faites de SewaSmS l’application SMS")
+        ecran.onNodeWithText("Plus tard").performClick()
+        attendreAbsence("Faites de SewaSmS l’application SMS")
+        aller(Ecran.Parametres)
+        attendre("Choisir SewaSmS pour tous vos SMS")
+    }
+
+    @Test fun ecrireDepuisUneAutreApplication() {
+        val i = android.content.Intent(android.content.Intent.ACTION_SENDTO, Uri.parse("smsto:671000008?body=J%27arrive%20%26%20je%20t%27appelle")).setPackage(app.packageName)
+        assertEquals("J'arrive & je t'appelle", LienSms.lire(i)!!.texte)
+        ecran.runOnUiThread { ecran.activity.startActivity(i) }
+        attendre("J'arrive & je t'appelle")
+        val c = app.base.contacts().single { it.numero.endsWith("671000008") }
+        assertEquals("rien ne part seul", 0, app.base.messages(c.numero).size)
+        assertEquals(null, LienSms.lire(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse("https://exemple.cm"))))
     }
 
     @Test fun ecrireUnTexte() {
@@ -436,6 +496,9 @@ class EcransTest {
         assertEquals("+237620000001", r.international("237620000001"))
         assertEquals(null, r.international("MTN"))
         assertEquals(null, r.international("8787"))
+        assertEquals("MTN", r.adresse("MTN"))
+        assertEquals("8787", r.adresse(" 8787 "))
+        assertEquals("MTN", Repertoire.afficher("MTN"))
         assertEquals("+237 6 99 00 00 01", Repertoire.afficher("+237699000001"))
     }
 

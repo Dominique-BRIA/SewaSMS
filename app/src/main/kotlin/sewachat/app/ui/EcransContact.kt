@@ -71,7 +71,7 @@ fun EcranNouveauMessage(n: Navigation) {
     }
     val demande = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { autorise = it }
     val fiches by produceState<List<Fiche>?>(null, autorise) { value = withContext(Dispatchers.IO) { runCatching { app.repertoire.tous() }.getOrDefault(emptyList()) } }
-    val connus by donnees<List<Contact>?>(null) { base.contacts() }
+    val connus by donnees<List<Contact>?>(null) { base.contacts().filter { it.telephone } }
     val tout = connus?.let { k ->
         fiches?.let { f ->
             fun garde(nom: String, numero: String) = recherche.isBlank() || nom.contains(recherche, true) || numero.contains(recherche.filter { it.isDigit() }.ifEmpty { "-" })
@@ -91,7 +91,7 @@ fun EcranNouveauMessage(n: Navigation) {
         Champ(recherche, "Nom ou numéro", Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp), R.drawable.ic_search) { recherche = it }
         if (tout == null) return@Column
         LazyColumn(Modifier.weight(1f).imePadding(), contentPadding = WindowInsets.navigationBars.asPaddingValues()) {
-            tape?.let { t -> item(key = "tape") { LigneContact(t, Repertoire.afficher(t), "Écrire à ce numéro") { ecrire(t, app.repertoire.nom(t) ?: Repertoire.afficher(t)) } } }
+            tape?.let { t -> item(key = "tape") { LigneContact(t, Repertoire.afficher(t), "Écrire à ce numéro") { ecrire(t, app.repertoire.nomOuNumero(t)) } } }
             if (tout.sewachat.isNotEmpty()) item(key = "s") { Titre("Sur SewaSmS") }
             items(tout.sewachat, key = { it.numero }) { c -> LigneContact(c.numero, c.nom, Repertoire.afficher(c.numero)) { n.remplacer(Ecran.Conversation(c.numero)) } }
             if (tout.autres.isNotEmpty()) item(key = "a") { Titre("Autres contacts") }
@@ -105,7 +105,7 @@ fun EcranNouveauMessage(n: Navigation) {
                 Text(if (recherche.isBlank()) "Aucun contact. Tapez le numéro de votre correspondant." else "Aucun contact trouvé. Tapez un numéro complet.", Modifier.padding(16.dp), style = Style.normal, color = couleurs.secondaire)
             }
             item(key = "aide") {
-                Text("Sans SewaSmS, votre correspondant reçoit vos textes en SMS ordinaires, mais il ne reçoit ni vos photos ni vos messages vocaux.", Modifier.padding(16.dp), style = Style.petit, color = couleurs.secondaire)
+                Text("Sans SewaSmS, votre correspondant reçoit vos textes en SMS ordinaires, mais vos photos et vos messages vocaux lui arrivent illisibles.", Modifier.padding(16.dp), style = Style.petit, color = couleurs.secondaire)
             }
         }
     }

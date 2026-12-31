@@ -45,6 +45,16 @@ class Reglages(contexte: Context) {
         get() = p.getString("ma_moitie", null)
         set(v) = p.edit().putString("ma_moitie", v).apply()
 
+    /** Les SMS du téléphone ont été repris depuis que SewaSmS est l'application par défaut. */
+    var smsRepris: Boolean
+        get() = p.getBoolean("sms_repris", false)
+        set(v) = p.edit().putBoolean("sms_repris", v).apply()
+
+    /** Dernier « Plus tard » à la proposition de devenir l'application SMS du téléphone. */
+    var propositionReportee: Long
+        get() = p.getLong("proposition_reportee", 0)
+        set(v) = p.edit().putLong("proposition_reportee", v).apply()
+
     var performances: String?
         get() = p.getString("performances", null)
         set(v) = p.edit().putString("performances", v).apply()
