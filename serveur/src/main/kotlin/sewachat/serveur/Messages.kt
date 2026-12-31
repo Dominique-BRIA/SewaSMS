@@ -51,13 +51,13 @@ class Nouvelles(val heure: Long, val suivis: List<Suivi>, val boite: List<Messag
 }
 
 @Service
-class Messages(private val base: Base, private val reveil: Reveil, private val activation: Activation) {
+class Messages(private val base: Base, private val reveil: Reveil, private val activation: Activation, private val regles: Regles) {
     private val sql get() = base.jdbc
 
     private class Ligne(val id: ByteArray, val expediteur: Long, val destinataire: Long, val etat: String, val aEnvoyer: Int, val relais: Boolean, val date: Instant)
 
-    private class CarteLibre(val sim: UUID, val cle: ByteArray, val distance: Int, val meme: Boolean, val compteurs: Compteurs) {
-        fun candidat(toutDeSuite: Boolean) = Candidat(this, distance, meme, Entraide.capacite(compteurs, toutDeSuite))
+    private class CarteLibre(val sim: UUID, val cle: ByteArray, val distance: Int, val meme: Boolean, val compteurs: Compteurs, val limites: Entraide.Limites) {
+        fun candidat(toutDeSuite: Boolean) = Candidat(this, distance, meme, Entraide.capacite(compteurs, toutDeSuite, limites))
     }
 
     // ------------------------------------------------------------------ Dépôt
@@ -172,6 +172,7 @@ class Messages(private val base: Base, private val reveil: Reveil, private val a
         fun reseaux(id: Long) = sql.sql("SELECT DISTINCT reseau FROM carte_sim WHERE id_membre = :id").param("id", id).query(String::class.java).tous()
         val reseauB = reseaux(b)
         val operateur = reseauB.singleOrNull()
+        val limites = regles.limites()
         val pays = (reseauB + reseaux(a)).firstOrNull()?.take(3)
         return sql.sql(
             """WITH carte AS (
@@ -207,11 +208,12 @@ class Messages(private val base: Base, private val reveil: Reveil, private val a
                         relayesHeure = l.getInt("confies_heure"), personnelsJour = if (duJour) l.getInt("personnels_jour") else 0,
                         destinatairesJour = l.getInt("destinataires"), dejaAide = l.getBoolean("deja"),
                     ),
+                    limites,
                 )
             }.list()
     }
 
-    private fun resteInconnus(a: Long, maintenant: Instant) = Entraide.INCONNUS_PAR_JOUR - sql.sql(
+    private fun resteInconnus(a: Long, maintenant: Instant) = regles[Regle.INCONNUS_PAR_JOUR] - sql.sql(
         """SELECT count(*) FROM attribution x JOIN message_relaye r ON r.id_message = x.id_message
            WHERE r.id_expediteur = :a AND x.distance = ${Entraide.INCONNU} AND x.etat IN ('CONFIEE', 'ENVOYEE') AND x.date_confiee > :veille""",
     ).param("a", a).param("veille", (maintenant - JOUR).sql()).query(Int::class.java).single()

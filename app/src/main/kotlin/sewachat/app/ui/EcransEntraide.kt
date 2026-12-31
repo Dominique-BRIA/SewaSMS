@@ -59,13 +59,13 @@ import java.util.Date
 import java.util.Locale
 
 /** Ce que les écrans montrent de l'entraide. */
-private class Vue(val active: Boolean, val numero: String?, val aide: Aide, val limite: Int, val sanction: Sanction?, val offerts: List<Pair<Long, Int>>, val famille: Int)
+private class Vue(val active: Boolean, val numero: String?, val aide: Aide, val limite: Int, val limiteMax: Int, val sanction: Sanction?, val reponse: String?, val offerts: List<Pair<Long, Int>>, val famille: Int)
 
 @Composable
 private fun vue(): Vue? {
     val v by donnees<Vue?>(null) {
         val l = entraide.liaison
-        Vue(l.active, l.numero, l.aide, l.limite, l.sanction, l.offerts(7), proches(this).count { it.dedans })
+        Vue(l.active, l.numero, l.aide, minOf(l.limite, l.limiteMax), l.limiteMax, l.sanction, l.reponse, l.offerts(7), proches(this).count { it.dedans })
     }
     return v
 }
@@ -149,6 +149,10 @@ private fun Accueil(n: Navigation, v: Vue) {
     var quitter by remember { mutableStateOf(false) }
     Page("Entraide", retour = n::retour, bas = { BoutonLien("Ne plus utiliser l’entraide", couleur = couleurs.erreur, souligne = false) { quitter = true } }) {
         v.sanction?.let { Bandeau(R.drawable.ic_circle_alert, "Avertissement : ${it.raison}") }
+        v.reponse?.let {
+            Titre("Réponse à votre message")
+            Carte { Text(it, Modifier.padding(16.dp), style = Style.moyen, color = couleurs.texte) }
+        }
         Titre("Demander")
         Carte { LigneOuvrir("Ma famille (Ma Sewa)", if (v.famille == 1) "1 personne" else "${v.famille} personnes") { n.aller(Ecran.Famille) } }
         Note("Si un message ne peut pas partir, touchez « Demander à l’entraide » sous ce message.")
@@ -244,10 +248,10 @@ fun EcranAider(n: Navigation) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(sms(limite.toInt()), Modifier.weight(1f), style = Style.chiffres, color = couleurs.texte)
-                    Text("${Entraide.LIMITE_MAX} au plus", style = Style.petit, color = couleurs.secondaire)
+                    Text("${v.limiteMax} au plus", style = Style.petit, color = couleurs.secondaire)
                 }
                 Slider(
-                    limite, { limite = Math.round(it).toFloat() }, Modifier.semantics { contentDescription = "SMS offerts par jour" }, valueRange = 1f..Entraide.LIMITE_MAX.toFloat(),
+                    limite, { limite = Math.round(it).toFloat() }, Modifier.semantics { contentDescription = "SMS offerts par jour" }, valueRange = 1f..v.limiteMax.toFloat(),
                     onValueChangeFinished = { app.agir { entraide.aider(v.aide, limite.toInt()) } },
                     colors = SliderDefaults.colors(thumbColor = couleurs.action, activeTrackColor = couleurs.action, inactiveTrackColor = couleurs.bordure),
                 )

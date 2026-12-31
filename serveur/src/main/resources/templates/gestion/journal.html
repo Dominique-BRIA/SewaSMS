@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="fr" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{gestion/cadre :: tete('Journal')}"></head>
+<body>
+<nav th:replace="~{gestion/cadre :: menu('journal')}"></nav>
+<main>
+    <h1>Journal</h1>
+    <p class="sous">Rien ne s’efface ici.</p>
+    <table>
+        <tr><th>Date</th><th>Qui</th><th>Action</th><th>Raison</th></tr>
+        <tr th:each="l : ${lignes}">
+            <td class="date" th:text="${l.date}"></td><td th:text="${l.qui}"></td><td th:text="${l.action}"></td><td class="long" th:text="${l.raison}"></td>
+        </tr>
+    </table>
+    <div class="bts">
+        <a class="bouton" th:if="${page > 0}" th:href="|/gestion/journal?page=${page - 1}|">Plus récent</a>
+        <a class="bouton" th:if="${suite}" th:href="|/gestion/journal?page=${page + 1}|">Plus ancien</a>
+    </div>
+</main>
+</body>
+</html>

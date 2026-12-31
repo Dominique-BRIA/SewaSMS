@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="fr" xmlns:th="http://www.thymeleaf.org">
+<head th:fragment="tete(titre)">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="|${titre}, gestion de SewaSMS|">Gestion</title>
+    <link rel="icon" href="/gestion/ic_launcher.webp">
+    <link rel="stylesheet" href="/gestion/style.css">
+</head>
+<body>
+<nav th:fragment="menu(page)">
+    <div class="logo">SewaSMS<small>Gestion</small></div>
+    <a th:each="e : ${ {{'signalements', 'Signalements', 'flag', aExaminer}, {'sanctions', 'Sanctions', 'ban', 0}, {'contestations', 'Contestations', 'message-square', sansReponse}, {'reglages', 'Réglages', 'settings', 0}, {'journal', 'Journal', 'scroll-text', 0}} }"
+       th:href="|/gestion/${e[0]}|" th:classappend="${e[0] == page} ? 'on'" th:attr="aria-current=${e[0] == page ? 'page' : null}">
+        <svg width="18" height="18" aria-hidden="true"><use th:attr="href=|/gestion/icones.svg#${e[2]}|"/></svg>
+        <span th:text="${e[1]}"></span><em th:if="${e[3] > 0}" th:text="${e[3]}"></em>
+    </a>
+    <form class="qui" method="post" action="/gestion/deconnexion">
+        <input type="hidden" name="jeton" th:value="${admin.jeton}">
+        <div th:text="${admin.nom}"></div>
+        <button>Se déconnecter</button>
+    </form>
+</nav>
+<div th:fragment="avis" th:remove="tag">
+    <p class="avis" role="status" th:if="${fait}" th:text="${fait}"></p>
+    <p class="avis rouge" role="alert" th:if="${erreur}" th:text="${erreur}"></p>
+</div>
+</body>
+</html>

@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="fr" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{gestion/cadre :: tete('Sanctions')}"></head>
+<body>
+<nav th:replace="~{gestion/cadre :: menu('sanctions')}"></nav>
+<main>
+    <h1>Sanctions</h1>
+    <p class="sous" th:text="${passees} ? 'Sanctions terminées et avertissements.' : (${sanctions.empty} ? 'Aucune sanction en cours.' : |${sanctions.size()} en cours.|)"></p>
+    <div th:replace="~{gestion/cadre :: avis}"></div>
+    <div class="onglets">
+        <a href="/gestion/sanctions" th:classappend="${!passees} ? 'on'">En cours</a>
+        <a href="/gestion/sanctions?passees=true" th:classappend="${passees} ? 'on'">Passées</a>
+    </div>
+    <table th:unless="${sanctions.empty}">
+        <tr><th>Personne</th><th>Sanction</th><th>Raison</th><th>Décidée par</th><th th:text="${passees} ? 'Date' : 'Fin'"></th><th th:unless="${passees}"></th></tr>
+        <tr th:each="s : ${sanctions}">
+            <td th:text="|Membre ${s.membre}|"></td>
+            <td th:text="${s.type}"></td>
+            <td class="long" th:text="${s.raison}"></td>
+            <td th:text="${s.par}"></td>
+            <td th:text="${s.fin}"></td>
+            <td class="actions" th:if="${s.levable}">
+                <a class="bouton" th:href="|/gestion/signalements?membre=${s.membre}|" th:text="${s.automatique} ? 'Décider' : 'Modifier'"></a>
+                <details th:unless="${s.automatique}">
+                    <summary class="bouton">Lever</summary>
+                    <form method="post" th:action="|/gestion/sanctions/${s.id}/levee|">
+                        <input type="hidden" name="jeton" th:value="${admin.jeton}">
+                        <label th:for="|raison${s.id}|">Raison (obligatoire)</label>
+                        <textarea th:id="|raison${s.id}|" name="raison" required maxlength="1000" rows="2"></textarea>
+                        <div class="bts"><button class="n">Lever la sanction</button></div>
+                    </form>
+                </details>
+            </td>
+        </tr>
+    </table>
+    <p class="note" th:unless="${passees}">Lever ou modifier une sanction demande une raison. Elle est gardée dans le journal.</p>
+</main>
+</body>
+</html>

@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="fr" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{gestion/cadre :: tete('Signalements')}"></head>
+<body>
+<nav th:replace="~{gestion/cadre :: menu('signalements')}"></nav>
+<main>
+    <h1>Signalements</h1>
+    <p class="sous" th:text="${dossiers.empty} ? 'Aucun signalement à examiner.' : |${dossiers.size()} à examiner, les plus urgents d’abord.|"></p>
+    <div th:replace="~{gestion/cadre :: avis}"></div>
+    <div class="deux">
+        <div>
+            <table th:unless="${dossiers.empty}">
+                <tr><th>Personne</th><th>Motif</th><th>Signalé par</th><th>État</th></tr>
+                <tr th:each="d : ${dossiers}" th:classappend="${fiche != null and d.membre == fiche.membre} ? 'sel'">
+                    <td><a th:href="|/gestion/signalements?membre=${d.membre}|" th:text="|Membre ${d.membre}|"></a></td>
+                    <td th:text="${d.motif}"></td>
+                    <td th:text="${d.auteurs == 1} ? '1 personne' : |${d.auteurs} personnes|"></td>
+                    <td th:text="${d.suspendu} ? 'Suspendu' : 'Actif'"></td>
+                </tr>
+            </table>
+        </div>
+        <aside th:if="${fiche != null}">
+            <h2 th:text="|Membre ${fiche.membre}|"></h2>
+            <p class="sous" th:text="${fiche.resume}"></p>
+            <div class="msg" th:each="s : ${fiche.signalements}">
+                <div class="tete">
+                    <div th:text="${s.titre}"></div>
+                    <span class="ok" th:if="${s.preuve == 'VERIFIEE'}"><svg width="15" height="15" aria-hidden="true"><use href="/gestion/icones.svg#shield-check"/></svg>Message authentique</span>
+                    <span th:if="${s.preuve == 'NON_VERIFIEE'}"><svg width="15" height="15" aria-hidden="true"><use href="/gestion/icones.svg#circle-help"/></svg>Authenticité non prouvée</span>
+                    <span th:if="${s.preuve == 'ABSENTE'}">Sans message joint</span>
+                </div>
+                <div class="copie" th:if="${s.copie}" th:text="${s.copie}"></div>
+            </div>
+            <p class="note" th:if="${fiche.signalements.empty}">Aucun signalement en cours pour cette personne.</p>
+            <form method="post" th:action="|/gestion/membres/${fiche.membre}|">
+                <input type="hidden" name="jeton" th:value="${admin.jeton}">
+                <label for="raison">Raison de votre décision (obligatoire). Cette personne la verra.</label>
+                <textarea id="raison" name="raison" required maxlength="1000" rows="2"></textarea>
+                <div class="bts">
+                    <button th:each="d : ${decisions}" name="decision" th:value="${d.name()}" th:text="${d.libelle}" th:classappend="${d.name() == 'SUSPENDRE_30'} ? 'n' : (${d.name() == 'BLOQUER'} ? 'rouge')"></button>
+                </div>
+            </form>
+        </aside>
+    </div>
+</main>
+</body>
+</html>

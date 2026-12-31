@@ -111,7 +111,13 @@ $domaine {
     request_body {
         max_size 256KB
     }
-    reverse_proxy 127.0.0.1:8090
+    # La gestion ne se voit que depuis la machine, par un tunnel SSH.
+    handle /v1/* {
+        reverse_proxy 127.0.0.1:8090
+    }
+    handle {
+        respond 404
+    }
 }
 FIN
     caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile

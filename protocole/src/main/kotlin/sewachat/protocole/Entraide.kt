@@ -18,6 +18,16 @@ object Entraide {
     const val PROCHE_EXPEDITEUR = 1
     const val INCONNU = 2
 
+    /** Les limites en vigueur. Le serveur peut les baisser, jamais dépasser celles écrites ici : le téléphone garde le dernier mot. */
+    data class Limites(
+        val parJour: Int = LIMITE_MAX,
+        val parHeure: Int = PAR_HEURE,
+        val totalParJour: Int = TOTAL_PAR_JOUR,
+        val destinatairesParJour: Int = DESTINATAIRES_PAR_JOUR,
+    ) {
+        fun prudentes() = Limites(minOf(parJour, LIMITE_MAX), minOf(parHeure, PAR_HEURE), minOf(totalParJour, TOTAL_PAR_JOUR), minOf(destinatairesParJour, DESTINATAIRES_PAR_JOUR))
+    }
+
     /** Ce qu'une carte SIM a déjà envoyé. [dejaAide] : le destinataire a déjà été aidé aujourd'hui par cette carte. */
     data class Compteurs(
         val limite: Int,
@@ -29,14 +39,14 @@ object Entraide {
     )
 
     /** Nombre de SMS que cette carte peut encore envoyer pour ce destinataire : tout de suite, ou d'ici à la fin de sa journée. */
-    fun capacite(c: Compteurs, toutDeSuite: Boolean = true): Int {
-        if (!c.dejaAide && c.destinatairesJour >= DESTINATAIRES_PAR_JOUR) return 0
+    fun capacite(c: Compteurs, toutDeSuite: Boolean = true, l: Limites = Limites()): Int {
+        if (!c.dejaAide && c.destinatairesJour >= l.destinatairesParJour) return 0
         return maxOf(
             0,
             minOf(
-                minOf(c.limite, LIMITE_MAX) - c.relayesJour,
-                if (toutDeSuite) PAR_HEURE - c.relayesHeure else LIMITE_MAX,
-                TOTAL_PAR_JOUR - c.relayesJour - c.personnelsJour,
+                minOf(c.limite, l.parJour) - c.relayesJour,
+                if (toutDeSuite) l.parHeure - c.relayesHeure else l.parJour,
+                l.totalParJour - c.relayesJour - c.personnelsJour,
             ),
         )
     }

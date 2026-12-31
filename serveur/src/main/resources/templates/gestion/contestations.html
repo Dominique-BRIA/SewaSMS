@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="fr" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{gestion/cadre :: tete('Contestations')}"></head>
+<body>
+<nav th:replace="~{gestion/cadre :: menu('contestations')}"></nav>
+<main>
+    <h1>Contestations</h1>
+    <p class="sous" th:text="${contestations.empty} ? 'Aucune contestation sans réponse.' : |${contestations.size()} sans réponse.|"></p>
+    <div th:replace="~{gestion/cadre :: avis}"></div>
+    <div class="fiche" th:each="c : ${contestations}">
+        <h2 th:text="|Membre ${c.membre}|"></h2>
+        <p class="sous" th:text="${c.resume}"></p>
+        <div class="msg copie" th:text="|« ${c.texte} »|"></div>
+        <a class="lien" th:if="${c.signalements > 0}" th:href="|/gestion/signalements?membre=${c.membre}|" th:text="${c.signalements == 1} ? 'Voir le signalement' : |Voir les ${c.signalements} signalements|"></a>
+        <form method="post" th:action="|/gestion/contestations/${c.id}|">
+            <input type="hidden" name="jeton" th:value="${admin.jeton}">
+            <label th:for="|reponse${c.id}|">Votre réponse, visible par cette personne</label>
+            <textarea th:id="|reponse${c.id}|" name="reponse" required maxlength="1000" rows="3"></textarea>
+            <div class="bts">
+                <button class="n" name="lever" value="true">Répondre et lever la sanction</button>
+                <button name="lever" value="false">Répondre et maintenir</button>
+            </div>
+        </form>
+    </div>
+</main>
+</body>
+</html>

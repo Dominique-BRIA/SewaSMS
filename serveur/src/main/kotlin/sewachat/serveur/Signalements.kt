@@ -2,6 +2,7 @@ package sewachat.serveur
 
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
+import sewachat.protocole.Entraide
 import sewachat.protocole.hmac
 import java.security.MessageDigest
 import java.time.Duration
@@ -12,11 +13,12 @@ enum class Motif { INDESIRABLE, MENACE, ESCROQUERIE, AUTRE }
 class NouveauSignalement(val contact: ByteArray, val message: ByteArray? = null, val motif: Motif, val copie: ByteArray? = null, val cle: ByteArray? = null)
 
 class SanctionVue(val id: Long, val type: String, val raison: String, val fin: Long?, val contestee: Boolean, val reponse: String?)
-class Etat(val active: Boolean, val sanction: SanctionVue?)
+/** [reponse] : à la contestation d'une sanction levée depuis peu. */
+class Etat(val active: Boolean, val sanction: SanctionVue?, val reponse: String?, val limites: Entraide.Limites)
 class Contestation(val texte: String)
 
 @Service
-class Signalements(private val base: Base, private val reveil: Reveil) {
+class Signalements(private val base: Base, private val reveil: Reveil, private val regles: Regles, private val journal: Journal) {
     private val sql get() = base.jdbc
 
     fun signaler(moi: Moi, s: NouveauSignalement) = base.ecrire { maintenant ->
@@ -42,15 +44,17 @@ class Signalements(private val base: Base, private val reveil: Reveil) {
             .param("id", id).param("a", auteur).param("v", vise).param("motif", s.motif.name).param("copie", s.copie, java.sql.Types.BINARY)
             .param("preuve", preuve).param("t", maintenant.sql()).update()
 
-        // Trois personnes différentes : suspension, le temps qu'un administrateur décide. Un signalement ne sert qu'une fois.
+        // Plusieurs personnes différentes : suspension, le temps qu'un administrateur décide. Un signalement ne sert qu'une fois.
         val auteurs = sql.sql("SELECT count(DISTINCT id_auteur) FROM signalement WHERE id_vise = :v AND date > :d AND id_sanction IS NULL AND date_decision IS NULL")
-            .param("v", vise).param("d", depuis).query(Int::class.java).single()
+            .param("v", vise).param("d", (maintenant - Duration.ofDays(regles[Regle.PERIODE].toLong())).sql()).query(Int::class.java).single()
         val dejaSanctionne = sql.sql("SELECT sanctionne(:v, :t)").param("v", vise).param("t", maintenant.sql()).query(Boolean::class.java).single()
-        if (auteurs >= SEUIL && !dejaSanctionne) {
+        if (auteurs >= regles[Regle.SEUIL] && !dejaSanctionne) {
+            val jours = regles[Regle.SUSPENSION]
             val sanction = sql.sql("INSERT INTO sanction(id_membre, type, raison, date_debut, date_fin) VALUES (:v, 'PROVISOIRE', 'Signalé par plusieurs personnes', :t, :f) RETURNING id_sanction")
-                .param("v", vise).param("t", maintenant.sql()).param("f", (maintenant + DUREE).sql()).query(Long::class.java).single()
+                .param("v", vise).param("t", maintenant.sql()).param("f", (maintenant + Duration.ofDays(jours.toLong())).sql()).query(Long::class.java).single()
             sql.sql("UPDATE signalement SET id_sanction = :s WHERE id_vise = :v AND date > :d AND id_sanction IS NULL AND date_decision IS NULL")
                 .param("s", sanction).param("v", vise).param("d", depuis).update()
+            journal.noter(null, "Suspension du membre $vise, $jours jours", "Signalé par $auteurs personnes", maintenant)
             reveil.prevenir(vise)
         }
     }
@@ -64,7 +68,11 @@ class Signalements(private val base: Base, private val reveil: Reveil) {
         ).param("id", moi.id ?: -1).param("t", maintenant.sql()).param("d", (maintenant - Messages.SIGNALABLE).sql()).query { l, _ ->
             SanctionVue(l.getLong("id_sanction"), l.getString("type"), l.getString("raison"), l.instant("date_fin")?.toEpochMilli(), l.getBoolean("contestee"), l.getString("reponse"))
         }.optional().orElse(null)
-        Etat(moi.active, sanction)
+        val reponse = sql.sql(
+            """SELECT c.reponse FROM contestation c JOIN sanction s ON s.id_sanction = c.id_sanction
+               WHERE s.id_membre = :id AND c.date_reponse > :d AND s.date_fin <= :t ORDER BY c.date_reponse DESC LIMIT 1""",
+        ).param("id", moi.id ?: -1).param("t", maintenant.sql()).param("d", (maintenant - Duration.ofDays(14)).sql()).query(String::class.java).optional().orElse(null)
+        Etat(moi.active, sanction, reponse, regles.limites())
     }
 
     fun contester(moi: Moi, id: Long, c: Contestation) = base.ecrire { maintenant ->
@@ -76,8 +84,6 @@ class Signalements(private val base: Base, private val reveil: Reveil) {
     }
 
     companion object {
-        private const val SEUIL = 3
         private const val COPIE_MAX = 8 * 1024
-        private val DUREE = Duration.ofDays(7)
     }
 }

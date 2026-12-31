@@ -9,6 +9,10 @@ spring:
   main.banner-mode: "off"
 
 server:
+  servlet.session.cookie:
+    http-only: true
+    same-site: strict
+    path: /gestion
   address: 127.0.0.1
   port: 8090
   shutdown: graceful

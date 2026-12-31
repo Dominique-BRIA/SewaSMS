@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="fr" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{gestion/cadre :: tete('Réglages')}"></head>
+<body>
+<nav th:replace="~{gestion/cadre :: menu('reglages')}"></nav>
+<main>
+    <h1>Réglages</h1>
+    <p class="sous">Le serveur applique les changements aussitôt. Les téléphones les apprennent en quelques heures.</p>
+    <div th:replace="~{gestion/cadre :: avis}"></div>
+    <form method="post" action="/gestion/reglages">
+        <input type="hidden" name="jeton" th:value="${admin.jeton}">
+        <div class="deux egales">
+            <div>
+                <h2>Limites des téléphones qui aident</h2>
+                <div class="reg" th:each="v : ${telephones}"><label th:for="${v.regle.name()}"><b th:text="${v.regle.libelle}"></b><small th:text="|${v.regle.detail} Maximum : ${v.regle.max}.|"></small></label>
+                    <input type="number" th:id="${v.regle.name()}" th:name="${v.regle.name()}" th:value="${v.valeur}" th:min="${v.regle.min}" th:max="${v.regle.max}" required></div>
+                <p class="note">Ces limites peuvent être baissées. Au-delà des valeurs indiquées, les téléphones refusent.</p>
+            </div>
+            <div>
+                <h2>Demandes et signalements</h2>
+                <div class="reg" th:each="v : ${demandes}"><label th:for="${v.regle.name()}"><b th:text="${v.regle.libelle}"></b><small th:text="${v.regle.unite.empty} ? ${v.regle.detail} : |En ${v.regle.unite}|"></small></label>
+                    <input type="number" th:id="${v.regle.name()}" th:name="${v.regle.name()}" th:value="${v.valeur}" th:min="${v.regle.min}" th:max="${v.regle.max}" required></div>
+                <label for="raison">Raison du changement (obligatoire)</label>
+                <textarea id="raison" name="raison" required maxlength="1000" rows="2"></textarea>
+                <div class="bts"><button class="n">Enregistrer</button></div>
+            </div>
+        </div>
+    </form>
+</main>
+</body>
+</html>

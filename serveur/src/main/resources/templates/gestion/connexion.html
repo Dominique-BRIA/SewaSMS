@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="fr" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{gestion/cadre :: tete('Connexion')}"></head>
+<body class="seul">
+<main class="fiche">
+    <h1>Gestion de SewaSMS</h1>
+    <p class="sous">Connectez-vous pour traiter les signalements.</p>
+    <p class="avis rouge" role="alert" th:if="${erreur}" th:text="${erreur}"></p>
+    <form method="post" action="/gestion/connexion">
+        <label for="nom">Nom</label>
+        <input id="nom" name="nom" th:value="${nom}" required autocomplete="username" autofocus>
+        <label for="motDePasse">Mot de passe</label>
+        <input id="motDePasse" name="motDePasse" type="password" required autocomplete="current-password">
+        <label for="code">Code temporaire</label>
+        <input id="code" name="code" required inputmode="numeric" autocomplete="one-time-code" maxlength="8">
+        <p class="note">Les 6 chiffres affichés par votre application de codes.</p>
+        <div class="bts"><button class="n">Se connecter</button></div>
+    </form>
+</main>
+</body>
+</html>

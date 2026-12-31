@@ -73,6 +73,12 @@ class Liaison(
 
     val sanction: Sanction? get() = memoire.lire(SANCTION)?.let { lireSanction(JSONObject(it)) }?.takeIf { it.fin == null || it.fin > horloge() }
 
+    /** La réponse à une contestation, une fois la sanction levée. */
+    val reponse: String? get() = memoire.lire(REPONSE)
+
+    private val limites get() = memoire.lire(LIMITES)?.split(',')?.map { it.toInt() }?.let { Entraide.Limites(it[0], it[1], it[2], it[3]).prudentes() } ?: Entraide.Limites()
+    val limiteMax get() = limites.parJour
+
     val famille: List<Membre> get() = memoire.lire(FAMILLE)?.let { JSONArray(it) }?.objets().orEmpty()
         .map { Membre(it.getString("cle"), it.getBoolean("reciproque"), it.getBoolean("active")) }
 
@@ -366,8 +372,13 @@ class Liaison(
     fun lireEtat() {
         val r = reussie(client.envoyer("GET", "/v1/moi")).objet
         val s = if (r.isNull("sanction")) null else r.getJSONObject("sanction").toString()
-        if (s == memoire.lire(SANCTION)) return
-        memoire.ecrire(SANCTION, s)
+        val l = r.getJSONObject("limites")
+        val nouveau = mapOf(
+            SANCTION to s, REPONSE to r.texteOuNul("reponse"),
+            LIMITES to listOf("parJour", "parHeure", "totalParJour", "destinatairesParJour").joinToString(",") { l.getInt(it).toString() },
+        )
+        if (nouveau.all { (n, v) -> memoire.lire(n) == v }) return
+        for ((n, v) in nouveau) memoire.ecrire(n, v)
         hote.nouvelEtat()
     }
 
@@ -384,7 +395,7 @@ class Liaison(
         while (true) {
             val t = registre.taches().firstOrNull { it.etat == EtatTache.A_ENVOYER } ?: return null
             val carte = hote.carte()
-            val permis = active && aide != Aide.NON && carte != null && sim(carte) == t.sim && horloge() <= t.limite && Entraide.capacite(compteurs(t.sim, t.numero)) > 0
+            val permis = active && aide != Aide.NON && carte != null && sim(carte) == t.sim && horloge() <= t.limite && Entraide.capacite(compteurs(t.sim, t.numero), l = limites) > 0
             if (permis) {
                 val transport = if (t.sms.size <= TAILLE_ENTETE + Marquage.TAILLE + Marquage.UTILE_REDUIT) Transport.SIMPLE else Transport.UNICODE
                 return SmsSortant.relaye(t.numero, transport, t.sms, t.id)
@@ -479,6 +490,8 @@ class Liaison(
         private const val AIDE = "aide"
         private const val LIMITE = "limite"
         private const val SANCTION = "sanction"
+        private const val REPONSE = "reponse"
+        private const val LIMITES = "limites"
         private const val FAMILLE = "famille"
         private const val EMPREINTE = "empreinte"
         private const val DATE_FAMILLE = "date_famille"
