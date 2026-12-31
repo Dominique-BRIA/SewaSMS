@@ -1,0 +1,22 @@
+spring:
+  application.name: serveur-sewasms
+  datasource:
+    url: jdbc:postgresql://127.0.0.1:5432/sewasms
+    username: sewasms
+    hikari.maximum-pool-size: 5
+  threads.virtual.enabled: true
+  lifecycle.timeout-per-shutdown-phase: 5s
+  main.banner-mode: "off"
+
+server:
+  address: 127.0.0.1
+  port: 8090
+  shutdown: graceful
+  error.include-message: never
+
+# Les secrets viennent de l'environnement : SEWASMS_CLE_SERVEUR et SEWASMS_SECRET_NUMEROS, 32 octets en hexadécimal.
+sewasms:
+  numeros-acceptes: '\+237[26]\d{8}'
+  # Clés publiques, en base64, des téléphones qui envoient les codes d'activation.
+  telephones-service: []
+  codes-par-jour: 70

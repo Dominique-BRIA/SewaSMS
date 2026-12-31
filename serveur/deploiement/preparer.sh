@@ -52,6 +52,8 @@ SPRING_DATASOURCE_PASSWORD=$mdp
 SEWASMS_SECRET_NUMEROS=$(openssl rand -hex 32)
 FIN
 fi
+# La clé du serveur : si elle est perdue, toutes les attestations déjà reçues par les téléphones le sont aussi.
+grep -q '^SEWASMS_CLE_SERVEUR=' "$env" || echo "SEWASMS_CLE_SERVEUR=$(openssl rand -hex 32)" >> "$env"
 mdp=$(sed -n 's/^SPRING_DATASOURCE_PASSWORD=//p' "$env")
 cd /
 if [ "$(sudo -u postgres psql -Atc "select 1 from pg_roles where rolname='sewasms'")" != 1 ]; then

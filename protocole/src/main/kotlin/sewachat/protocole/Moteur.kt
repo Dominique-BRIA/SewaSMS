@@ -239,6 +239,11 @@ class Moteur(
         s.contact(numero)?.let { if (it.dateAttestation == 0L) s.enregistrer(it.copy(dateAttestation = horloge())) }
     }
 
+    /** Le serveur rend l'attestation d'un proche qui nous a déclarés par Internet. */
+    fun attestationRecue(cle: ByteArray, a: ByteArray) = agir {
+        if (a.size == LienServeur.TAILLE_ATTESTATION) s.contacts().firstOrNull { cle.contentEquals(it.clePublique) }?.let { retenirAttestation(it.numero, a) }
+    }
+
     private fun retenirAttestation(numero: String, a: ByteArray) {
         val c = s.contact(numero)?.takeIf { it.peutEcrire } ?: return
         if (c.attestation == null || lireQuatre(a, 0) > lireQuatre(c.attestation, 0)) s.enregistrer(c.copy(attestation = a))

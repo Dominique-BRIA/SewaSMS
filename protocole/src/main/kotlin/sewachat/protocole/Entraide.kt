@@ -28,14 +28,14 @@ object Entraide {
         val dejaAide: Boolean = false,
     )
 
-    /** Nombre de SMS que cette carte peut encore envoyer pour ce destinataire. */
-    fun capacite(c: Compteurs): Int {
+    /** Nombre de SMS que cette carte peut encore envoyer pour ce destinataire : tout de suite, ou d'ici à la fin de sa journée. */
+    fun capacite(c: Compteurs, toutDeSuite: Boolean = true): Int {
         if (!c.dejaAide && c.destinatairesJour >= DESTINATAIRES_PAR_JOUR) return 0
         return maxOf(
             0,
             minOf(
                 minOf(c.limite, LIMITE_MAX) - c.relayesJour,
-                PAR_HEURE - c.relayesHeure,
+                if (toutDeSuite) PAR_HEURE - c.relayesHeure else LIMITE_MAX,
                 TOTAL_PAR_JOUR - c.relayesJour - c.personnelsJour,
             ),
         )
@@ -63,6 +63,19 @@ object Entraide {
         }
         return parts.takeIf { reste == 0 }
     }
+
+    /** SMS que ces relais peuvent envoyer ensemble. */
+    fun <T> total(candidats: List<Candidat<T>>, resteInconnus: Int = INCONNUS_PAR_JOUR) =
+        candidats.filter { it.distance != INCONNU }.sumOf { it.capacite } +
+            minOf(maxOf(0, resteInconnus), candidats.filter { it.distance == INCONNU }.sumOf { it.capacite })
+
+    /**
+     * Comme [repartir], mais un message trop long pour partir en une fois part en plusieurs heures,
+     * à condition que les relais puissent l'envoyer entièrement dans la journée.
+     */
+    fun <T> repartirParEtapes(n: Int, toutDeSuite: List<Candidat<T>>, aujourdhui: List<Candidat<T>>, resteInconnus: Int = INCONNUS_PAR_JOUR): List<Pair<T, Int>>? =
+        repartir(n, toutDeSuite, resteInconnus)
+            ?: if (total(aujourdhui, resteInconnus) < n) null else repartir(total(toutDeSuite, resteInconnus), toutDeSuite, resteInconnus)
 
     /** SMS de parité envoyés d'office. Une reprise reste possible : la parité est faible. */
     fun parite(k: Int) = if (k <= 1) 0 else if (k <= 16) 1 else 2

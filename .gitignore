@@ -9,3 +9,4 @@ local.properties
 cle.properties
 codec/src/main/cpp/aom/
 codec/src/main/cpp/voix/opus/
+serveur/target/

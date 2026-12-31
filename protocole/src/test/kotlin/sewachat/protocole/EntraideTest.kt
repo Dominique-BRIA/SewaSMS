@@ -37,6 +37,17 @@ class EntraideTest {
         assertNull(Entraide.repartir(14, candidats, resteInconnus = 2))
     }
 
+    @Test fun messageTropLongPourUneHeure() {
+        val c = Compteurs(50, relayesHeure = 5)
+        val maintenant = listOf(Candidat("tante", 0, true, Entraide.capacite(c)))
+        val jour = listOf(Candidat("tante", 0, true, Entraide.capacite(c, toutDeSuite = false)))
+        assertEquals(listOf("tante" to 15), Entraide.repartirParEtapes(36, maintenant, jour))
+        assertNull("jamais commencé s'il ne peut pas finir", Entraide.repartirParEtapes(51, maintenant, jour))
+        assertEquals(listOf("tante" to 9), Entraide.repartirParEtapes(9, maintenant, jour))
+        val inconnus = List(3) { Candidat(it, Entraide.INCONNU, true, 20) }
+        assertNull(Entraide.repartirParEtapes(31, inconnus, inconnus))
+    }
+
     /** Le théorème du dossier, comparé à toutes les répartitions possibles. */
     @Test fun repartitionOptimale() {
         val h = Random(8)
