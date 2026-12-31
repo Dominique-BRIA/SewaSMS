@@ -15,14 +15,15 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -169,9 +170,9 @@ fun BoutonAction(micro: Boolean, dictee: Dictee.Etat?, nomEnvoi: String, actif: 
         dictee != null -> "Envoyer le message vocal"
         else -> nomEnvoi
     }
-    val tenu = dictee?.tenu == true
+    val tenu = dictee?.tenu == true && dictee.etape == Dictee.Etape.MICRO
     Box(
-        Modifier.size(48.dp).clip(CircleShape).background(if (actif) k.action else k.envoye)
+        Modifier.size(56.dp).scale(if (tenu) 1.3f else 1f).clip(CircleShape).background(if (tenu) Noir else if (actif) Color.White else k.creux)
             .semantics(mergeDescendants = true) {
                 role = Role.Button
                 contentDescription = nom
@@ -217,7 +218,7 @@ fun BoutonAction(micro: Boolean, dictee: Dictee.Etat?, nomEnvoi: String, actif: 
                 }
             },
         Alignment.Center,
-    ) { Icone(if (parler || tenu) R.drawable.ic_mic else R.drawable.ic_send_horizontal, 24.dp, if (actif) k.surAction else k.secondaire) }
+    ) { Icone(if (parler || tenu) R.drawable.ic_mic else R.drawable.ic_send_horizontal, 24.dp, if (tenu) Color.White else if (actif) Noir else k.secondaire) }
 }
 
 private const val APPUI_COURT = 500L

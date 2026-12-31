@@ -31,8 +31,11 @@ class MainActivity : ComponentActivity() {
             // La photo en plein écran est toujours sur fond sombre.
             val barresSombres = sombre || app.navigation.pile.last() is Ecran.PleinEcran
             LaunchedEffect(barresSombres) {
-                val s = if (barresSombres) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
-                enableEdgeToEdge(s, s)
+                // En haut, l'en-tête est noir dans les deux thèmes.
+                enableEdgeToEdge(
+                    SystemBarStyle.dark(Color.TRANSPARENT),
+                    if (barresSombres) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+                )
             }
             ThemeSewaSmS(sombre) {
                 Box(Modifier.fillMaxSize().background(couleurs.fond)) {

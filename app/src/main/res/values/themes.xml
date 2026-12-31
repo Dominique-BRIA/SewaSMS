@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="fond">#F7F7F7</color>
-    <color name="icone_fond">#1A1A19</color>
+    <color name="fond">#FFFFFF</color>
+    <color name="icone_fond">#000000</color>
     <style name="Theme.SewaSmS" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/fond</item>
     </style>

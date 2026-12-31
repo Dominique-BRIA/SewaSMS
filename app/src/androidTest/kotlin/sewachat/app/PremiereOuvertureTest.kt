@@ -17,7 +17,7 @@ class PremiereOuvertureTest {
 
     @Test fun demandeDAutorisation() {
         ecran.setContent { ThemeSewaSmS(false) { PremiereOuverture {} } }
-        ecran.onNodeWithText("Autoriser les SMS").assertIsDisplayed()
+        ecran.onNodeWithText("Commencer").assertIsDisplayed()
         val i = InstrumentationRegistry.getInstrumentation()
         Thread.sleep(700)
         val d = File(i.targetContext.getExternalFilesDir(null), "ecrans").apply { mkdirs() }

@@ -141,6 +141,12 @@ class EcransTest {
         attendre("Paul Essomba")
         photographier("01-conversations")
 
+        ecran.onNodeWithContentDescription("Rechercher").performClick()
+        ecran.onNode(hasSetTextAction()).performTextInput("Kribi")
+        attendre("Messages")
+        photographier("15-recherche")
+        ecran.onNodeWithContentDescription("Fermer la recherche").performClick()
+
         aller(Ecran.Conversation(estelle))
         attendre("Demander la version nette")
         photographier("02-conversation")

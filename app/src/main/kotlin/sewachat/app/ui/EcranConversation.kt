@@ -2,6 +2,7 @@
 
 package sewachat.app.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -11,12 +12,12 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -25,22 +26,25 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
@@ -124,7 +128,7 @@ fun EcranConversation(n: Navigation, numero: String) {
         LaunchedEffect(dernier) { liste.scrollToItem(0) }
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth(), liste, PaddingValues(horizontal = 16.dp, vertical = 12.dp), reverseLayout = true,
-            verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom),
+            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.Bottom),
         ) {
             // Une photo en cours d'arrivée, sauf si c'est la version nette d'un aperçu déjà affiché.
             val nette = f.messages.lastOrNull { it.nette == EtatNette.DEMANDEE }
@@ -248,12 +252,12 @@ private fun BandeauContact(c: Contact) {
             }
         },
         confirmButton = {
-            if (c.etat == EtatContact.ATTENTE) BoutonLien("Vérifier à nouveau, 1 SMS") {
+            if (c.etat == EtatContact.ATTENTE) BoutonLien("Vérifier à nouveau, 1 SMS", souligne = false) {
                 detail = false
                 relier()
             }
         },
-        dismissButton = { BoutonLien("Fermer", couleur = couleurs.texte) { detail = false } },
+        dismissButton = { BoutonLien("Fermer", couleur = couleurs.texte, souligne = false) { detail = false } },
     )
 }
 
@@ -278,15 +282,15 @@ private fun SupprimerMessage(c: Contact, m: Message, fermer: () -> Unit) {
         },
         confirmButton = {
             Column(horizontalAlignment = Alignment.End) {
-                if (pourTous) BoutonLien("Supprimer pour tous, ${sms(app.moteur.nbSmsSuppression(c))}", couleur = couleurs.erreur) {
+                if (pourTous) BoutonLien("Supprimer pour tous, ${sms(app.moteur.nbSmsSuppression(c))}", couleur = couleurs.erreur, souligne = false) {
                     fermer()
                     app.agir { moteur.supprimerPourTous(m.id) }
                 }
-                BoutonLien(if (pourTous) "Supprimer pour moi" else "Supprimer", couleur = couleurs.erreur) {
+                BoutonLien(if (pourTous) "Supprimer pour moi" else "Supprimer", couleur = couleurs.erreur, souligne = false) {
                     fermer()
                     app.agir { moteur.supprimerMessage(m.id) }
                 }
-                BoutonLien("Garder", couleur = couleurs.texte, action = fermer)
+                BoutonLien("Garder", couleur = couleurs.texte, souligne = false, action = fermer)
             }
         },
     )
@@ -309,26 +313,31 @@ private fun Saisie(
     texte: String, changer: (String) -> Unit, nb: Int, modification: Boolean, c: Contact, dictee: Dictee.Etat?, commencer: () -> Boolean, envoyerVoix: () -> Unit,
     photo: () -> Unit, entete: @Composable () -> Unit, envoyer: () -> Unit,
 ) {
-    Column(Modifier.background(couleurs.surface)) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(couleurs.bordure))
+    val bord = couleurs.fond
+    Column(Modifier.background(couleurs.saisie)) {
         entete()
-        Row(Modifier.navigationBarsPadding().imePadding().padding(start = 4.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.Top) {
+        Row(
+            Modifier.navigationBarsPadding().imePadding().padding(horizontal = 14.dp, vertical = 12.dp), Arrangement.spacedBy(if (dictee == null) 10.dp else 0.dp),
+            if (dictee == null) Alignment.Bottom else Alignment.CenterVertically,
+        ) {
             if (dictee != null) LigneDictee(c, dictee)
             else {
-                if (modification) Spacer(Modifier.width(8.dp)) else BoutonIcone(R.drawable.ic_image, "Joindre une photo", action = photo)
-                Champ(texte, "Message", Modifier.weight(1f).padding(horizontal = 4.dp), lignes = 5, clavier = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)) {
-                    if (it.toByteArray().size <= 2000) changer(it)
+                if (!modification) Box(
+                    Modifier.size(56.dp).clip(CircleShape).background(Noir).border(1.dp, bord, CircleShape).clickable(role = Role.Button, onClick = photo), Alignment.Center,
+                ) { Icone(R.drawable.ic_image, 24.dp, Color.White, "Joindre une photo") }
+                CompositionLocalProvider(LocalCouleurs provides Sombre) {
+                    Champ(
+                        texte, "Message", Modifier.weight(1f), lignes = 5, clavier = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), fond = Noir, bord = bord,
+                        fin = if (nb > 0) sms(nb) else null,
+                    ) { if (it.toByteArray().size <= 2000) changer(it) }
                 }
             }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                // Le même bouton du début à la fin : le doigt peut y rester pendant tout l'enregistrement.
-                val micro = texte.isBlank() && !modification
-                BoutonAction(
-                    micro, dictee, if (modification) "Envoyer la modification" else "Envoyer",
-                    if (dictee != null) dictee.etape != Dictee.Etape.PREPARATION else micro || nb > 0, commencer, envoyerVoix, envoyer,
-                )
-                if (nb > 0 && dictee == null) Text(sms(nb), style = Style.petit, color = couleurs.secondaire)
-            }
+            // Le même bouton du début à la fin : le doigt peut y rester pendant tout l'enregistrement.
+            val micro = texte.isBlank() && !modification
+            BoutonAction(
+                micro, dictee, if (modification) "Envoyer la modification" else "Envoyer",
+                if (dictee != null) dictee.etape != Dictee.Etape.PREPARATION else micro || nb > 0, commencer, envoyerVoix, envoyer,
+            )
         }
     }
 }
@@ -336,16 +345,15 @@ private fun Saisie(
 @Composable
 private fun Bulle(recu: Boolean, image: Boolean = false, options: (() -> Unit)? = null, menu: @Composable () -> Unit = {}, contenu: @Composable ColumnScope.() -> Unit) {
     val c = couleurs
-    val forme = RoundedCornerShape(Rayon.bulle)
+    val forme = RoundedCornerShape(Rayon.bulle, Rayon.bulle, if (recu) Rayon.bulle else Rayon.coin, if (recu) Rayon.coin else Rayon.bulle)
     Box(Modifier.fillMaxWidth(), if (recu) Alignment.CenterStart else Alignment.CenterEnd) {
         Box { menu() }
         Column(
             (if (image) Modifier.width(264.dp) else Modifier.widthIn(max = 280.dp)).clip(forme)
-                .then(if (recu) Modifier.background(c.surface).border(1.dp, c.bordure, forme) else Modifier.background(c.envoye))
+                .then(if (recu) Modifier.background(c.fond).border(1.dp, c.contour, forme) else Modifier.background(c.inverse.fond))
                 .then(if (options != null) Modifier.combinedClickable(onLongClickLabel = "Options du message", onLongClick = options, onClick = {}) else Modifier)
-                .padding(if (image) PaddingValues(4.dp) else PaddingValues(horizontal = 12.dp, vertical = 8.dp)),
-            content = contenu,
-        )
+                .padding(if (image) PaddingValues(7.dp) else PaddingValues(horizontal = 18.dp, vertical = 12.dp)),
+        ) { CompositionLocalProvider(LocalCouleurs provides if (recu) c else c.inverse) { contenu() } }
     }
 }
 
@@ -357,7 +365,7 @@ private fun BulleMessage(n: Navigation, c: Contact, m: Message, envoi: Transfert
     val reseauDisponible = app.pompe.reseau.collectAsStateWithLifecycle().value == sewachat.app.Reseau.DISPONIBLE
     Bulle(m.recu, m.genre == Genre.IMAGE, { menu = true }, {
         DropdownMenu(menu, { menu = false }, containerColor = couleurs.surface) {
-            @Composable fun Choix(nom: String, couleur: androidx.compose.ui.graphics.Color = couleurs.texte, action: () -> Unit) =
+            @Composable fun Choix(nom: String, couleur: Color = couleurs.texte, action: () -> Unit) =
                 DropdownMenuItem({ Text(nom, style = Style.normal, color = couleur) }, {
                     menu = false
                     action()
@@ -434,7 +442,7 @@ private fun EtatEnvoi(m: Message, envoi: Transfert?) {
 }
 
 @Composable
-private fun Etat(@DrawableRes icone: Int, texte: String, couleur: androidx.compose.ui.graphics.Color = couleurs.secondaire) =
+private fun Etat(@DrawableRes icone: Int, texte: String, couleur: Color = couleurs.secondaire) =
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
         Icone(icone, 16.dp, couleur)
         Text(texte, style = Style.petit, color = couleur)
@@ -487,8 +495,8 @@ fun image(nom: String?): Bitmap? {
 @Composable
 private fun Vignette(m: Message, options: () -> Unit, ouvrir: () -> Unit) {
     val b = image(m.image)
-    val forme = RoundedCornerShape(Rayon.champ)
-    Box(Modifier.fillMaxWidth().aspectRatio(if (b == null) 1.5f else (b.width.toFloat() / b.height).coerceIn(0.8f, 1.9f)).clip(forme).background(couleurs.envoye).combinedClickable(onClickLabel = "Agrandir", onLongClickLabel = "Options du message", onLongClick = options, onClick = ouvrir)) {
+    val forme = RoundedCornerShape(Rayon.photo)
+    Box(Modifier.fillMaxWidth().aspectRatio(if (b == null) 1.5f else (b.width.toFloat() / b.height).coerceIn(0.8f, 1.9f)).clip(forme).background(couleurs.creux).combinedClickable(onClickLabel = "Agrandir", onLongClickLabel = "Options du message", onLongClick = options, onClick = ouvrir)) {
         if (b != null) Image(b.asImageBitmap(), if (m.recu) "Photo reçue" else "Photo envoyée", Modifier.fillMaxSize(), contentScale = ContentScale.Crop, filterQuality = FilterQuality.High)
         if (m.recu && m.mode == Mode.APERCU) Text(
             "Aperçu", Modifier.padding(8.dp).background(couleurs.surface, forme).padding(horizontal = 8.dp, vertical = 2.dp),

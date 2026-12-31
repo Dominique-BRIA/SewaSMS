@@ -81,7 +81,7 @@ fun EcranEnvoiPhoto(n: Navigation, numero: String, uri: Uri) {
         val qui = prenom(c.nom)
         val prete = pretes[mode]
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp)) {
-            Box(Modifier.fillMaxWidth().height(232.dp).clip(RoundedCornerShape(Rayon.champ)).background(couleurs.envoye), Alignment.Center) {
+            Box(Modifier.fillMaxWidth().height(232.dp).clip(RoundedCornerShape(Rayon.photo)).background(couleurs.creux), Alignment.Center) {
                 (prete?.image ?: photo)?.let {
                     Image(
                         it.asImageBitmap(), "La photo telle qu’elle sera reçue", Modifier.fillMaxSize(), contentScale = ContentScale.Fit, filterQuality = FilterQuality.High,
@@ -90,7 +90,7 @@ fun EcranEnvoiPhoto(n: Navigation, numero: String, uri: Uri) {
                 }
                 if (prete == null) Text(
                     if (erreur == null) "Préparation de la photo" else erreur!!,
-                    Modifier.padding(16.dp).background(couleurs.surface, RoundedCornerShape(Rayon.champ)).padding(horizontal = 12.dp, vertical = 8.dp),
+                    Modifier.padding(16.dp).background(couleurs.surface, RoundedCornerShape(Rayon.photo)).padding(horizontal = 12.dp, vertical = 8.dp),
                     style = Style.moyen, color = couleurs.texte, textAlign = TextAlign.Center,
                 )
             }

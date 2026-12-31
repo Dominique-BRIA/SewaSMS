@@ -8,6 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
@@ -19,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -26,7 +28,6 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -90,11 +91,11 @@ fun EcranNouveauMessage(n: Navigation) {
         Champ(recherche, "Nom ou numéro", Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp), R.drawable.ic_search) { recherche = it }
         if (tout == null) return@Column
         LazyColumn(Modifier.weight(1f).imePadding(), contentPadding = WindowInsets.navigationBars.asPaddingValues()) {
-            tape?.let { t -> item(key = "tape") { LigneContact(Repertoire.afficher(t), "Écrire à ce numéro") { ecrire(t, app.repertoire.nom(t) ?: Repertoire.afficher(t)) } } }
+            tape?.let { t -> item(key = "tape") { LigneContact(t, Repertoire.afficher(t), "Écrire à ce numéro") { ecrire(t, app.repertoire.nom(t) ?: Repertoire.afficher(t)) } } }
             if (tout.sewachat.isNotEmpty()) item(key = "s") { Titre("Sur SewaSmS") }
-            items(tout.sewachat, key = { it.numero }) { c -> LigneContact(c.nom, Repertoire.afficher(c.numero)) { n.remplacer(Ecran.Conversation(c.numero)) } }
+            items(tout.sewachat, key = { it.numero }) { c -> LigneContact(c.numero, c.nom, Repertoire.afficher(c.numero)) { n.remplacer(Ecran.Conversation(c.numero)) } }
             if (tout.autres.isNotEmpty()) item(key = "a") { Titre("Autres contacts") }
-            items(tout.autres, key = { it.numero }) { f -> LigneContact(f.nom, Repertoire.afficher(f.numero)) { ecrire(f.numero, f.nom) } }
+            items(tout.autres, key = { it.numero }) { f -> LigneContact(f.numero, f.nom, Repertoire.afficher(f.numero)) { ecrire(f.numero, f.nom) } }
             if (!autorise) item(key = "autoriser") {
                 Column(Modifier.padding(16.dp)) {
                     Text("Tapez un numéro, ou affichez les contacts de votre téléphone. Ils ne quittent pas ce téléphone.", style = Style.moyen, color = couleurs.secondaire)
@@ -104,17 +105,17 @@ fun EcranNouveauMessage(n: Navigation) {
                 Text(if (recherche.isBlank()) "Aucun contact. Tapez le numéro de votre correspondant." else "Aucun contact trouvé. Tapez un numéro complet.", Modifier.padding(16.dp), style = Style.normal, color = couleurs.secondaire)
             }
             item(key = "aide") {
-                Text("Sans SewaSmS, votre correspondant reçoit vos textes en SMS ordinaires, mais il ne voit pas vos photos.", Modifier.padding(16.dp), style = Style.petit, color = couleurs.secondaire)
+                Text("Sans SewaSmS, votre correspondant reçoit vos textes en SMS ordinaires, mais il ne reçoit ni vos photos ni vos messages vocaux.", Modifier.padding(16.dp), style = Style.petit, color = couleurs.secondaire)
             }
         }
     }
 }
 
 @Composable
-private fun LigneContact(nom: String, detail: String, ouvrir: () -> Unit) = Row(
+private fun LigneContact(numero: String, nom: String, detail: String, ouvrir: () -> Unit) = Row(
     Modifier.fillMaxWidth().clickable(onClick = ouvrir).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
-    Avatar(nom)
+    Avatar(numero, 52.dp)
     Column(Modifier.weight(1f).padding(start = 12.dp)) {
         Text(nom, style = Style.fort, color = couleurs.texte, maxLines = 1, overflow = TextOverflow.Ellipsis)
         // Un contact sans nom porte déjà son numéro.
@@ -135,7 +136,7 @@ val Transport.libelle
 fun EcranFiche(n: Navigation, numero: String) {
     val app = application
     val contact by donnees(null, numero) { base.contact(numero) }
-    val photos by donnees(emptyList<Message>(), numero) { base.messages(numero).filter { it.image != null }.reversed() }
+    val photos by donnees(emptyList<Message>(), numero) { base.messages(numero).filter { it.genre == Genre.IMAGE && it.image != null }.reversed() }
     val messages by donnees(0, numero) { base.messages(numero).size }
     var supprimer by remember { mutableStateOf(false) }
     val c = contact
@@ -146,7 +147,7 @@ fun EcranFiche(n: Navigation, numero: String) {
         val qui = prenom(c.nom)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             Column(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Avatar(c.nom, 80.dp, Style.chiffres)
+                Avatar(numero, 88.dp)
                 Text(c.nom, Modifier.padding(top = 8.dp, start = 16.dp, end = 16.dp), style = Style.titre, color = couleurs.texte, textAlign = TextAlign.Center)
                 if (Repertoire.afficher(numero) != c.nom) Text(Repertoire.afficher(numero), style = Style.moyen, color = couleurs.secondaire)
             }
@@ -180,7 +181,7 @@ fun EcranFiche(n: Navigation, numero: String) {
                         for (m in rang) {
                             val b = image(m.image)
                             Box(
-                                Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(Rayon.champ)).background(couleurs.envoye)
+                                Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(Rayon.photo)).background(couleurs.creux)
                                     .clickable(onClickLabel = "Agrandir") { n.aller(Ecran.PleinEcran(m.id)) },
                             ) { if (b != null) Image(b.asImageBitmap(), "Photo du ${jour(m.date)}", Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
                         }
@@ -233,7 +234,7 @@ fun EcranVerification(n: Navigation, numero: String) {
             Text("Appelez $qui. Lisez ce code et comparez-le avec celui de l’autre téléphone.", style = Style.normal, color = couleurs.texte)
             val lu = code
             Column(
-                Modifier.padding(top = 24.dp, bottom = 12.dp).fillMaxWidth().clip(RoundedCornerShape(Rayon.bulle)).background(couleurs.surface).padding(horizontal = 8.dp, vertical = 24.dp)
+                Modifier.padding(top = 24.dp, bottom = 12.dp).fillMaxWidth().clip(RoundedCornerShape(Rayon.bulle)).border(1.dp, couleurs.contour, RoundedCornerShape(Rayon.bulle)).padding(horizontal = 8.dp, vertical = 24.dp)
                     .clearAndSetSemantics { contentDescription = lu?.let { "Code ${it.joinToString(", ")}" } ?: "Calcul du code" },
                 Arrangement.spacedBy(16.dp),
             ) {
