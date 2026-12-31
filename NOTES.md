@@ -1,17 +1,14 @@
-Vos messages partent maintenant sans attendre l'autre téléphone.
+SewaChat devient **SewaSmS** : nouveau nom, nouvelle interface et messages vocaux.
 
 **Ce qui change**
-- Un texte part tout de suite, en SMS ordinaire, même si votre contact n'a pas SewaSmS ou n'a plus de SMS. Il n'est alors pas chiffré, et l'écran l'indique.
-- Une photo part aussi sans attendre. Un avertissement rappelle qu'elle ne s'affiche que dans SewaSmS.
-- Les réponses de vos contacts en SMS ordinaires s'affichent dans la conversation.
-- Dès que l'autre téléphone répond, la suite est chiffrée, comme avant.
-- Appui long sur un message : copier, modifier, renvoyer ou supprimer, pour vous ou pour tous.
-- Appui long sur une conversation : la supprimer.
-- « Non confirmé » devient « Envoyé » : un contact sans crédit ne peut pas accuser réception.
+- **Messages vocaux** : le bouton d'envoi est un micro tant que rien n'est écrit. Touchez-le pour enregistrer, ou gardez-le enfoncé et relâchez pour envoyer. Glissez vers la gauche pour annuler.
+- Vous pouvez écouter votre message avant de l'envoyer, tel que votre contact l'entendra. Il dure une minute au plus.
+- Un message de 10 secondes part en 14 SMS environ. Dans les paramètres, la qualité « Économique » en utilise moins.
+- **Nouvelle interface** en noir et blanc, avec un symbole pour chaque contact. Le thème sombre reste disponible.
 
-**Mettre à jour** : installez cette version sur les deux téléphones, par-dessus l'ancienne. Avec un téléphone resté en 1.1.0, les photos envoyées avant la première réponse, les modifications et les suppressions pour tous ne sont pas prises en compte. Les messages restés « En attente » vers un contact qui n'avait pas répondu deviennent « Non envoyé » : touchez « Renvoyer » pour ceux que vous voulez envoyer. L'installation par câble est expliquée dans le [mode d'emploi](https://github.com/Dominique-BRIA/SewaSmS#installer).
+**Mettre à jour** : installez cette version sur les deux téléphones, par-dessus l'ancienne. Vos conversations sont gardées. Un téléphone resté en 1.2.0 ne reçoit pas les messages vocaux et n'en est pas prévenu. L'installation par câble est expliquée dans le [mode d'emploi](https://github.com/Dominique-BRIA/SewaSmS#installer).
 
 **À savoir**
 - Les SMS sont facturés par votre opérateur. Le coût est affiché avant chaque envoi.
-- Un SMS ordinaire apparaît aussi dans l'application SMS du téléphone.
-- Un SMS ordinaire déjà reçu ne peut pas être changé : sa modification part comme un nouveau SMS, « Correction : ».
+- La voix est très compressée : elle se comprend, mais son timbre change. Parlez près du téléphone, dans un endroit calme.
+- Vers un contact qui n'a pas encore répondu, un message vocal part sans chiffrement, et l'écran le dit avant l'envoi.
