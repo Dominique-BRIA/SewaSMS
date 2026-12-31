@@ -116,8 +116,12 @@ $domaine {
     request_body {
         max_size 256KB
     }
-    # La gestion ne se voit que depuis la machine, par un tunnel SSH.
     handle /v1/* {
+        reverse_proxy 127.0.0.1:8090
+    }
+    # Fermée par le serveur, sauf si SEWASMS_GESTION_PUBLIQUE donne le nom du site.
+    @gestion path /gestion /gestion/*
+    handle @gestion {
         reverse_proxy 127.0.0.1:8090
     }
     handle {

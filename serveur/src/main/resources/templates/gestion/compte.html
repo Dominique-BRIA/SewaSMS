@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="fr" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{gestion/cadre :: tete('Mon compte')}"></head>
+<body>
+<nav th:replace="~{gestion/cadre :: menu('compte')}"></nav>
+<main>
+    <h1>Mon compte</h1>
+    <p class="sous" th:text="${admin.nom}"></p>
+    <div th:replace="~{gestion/cadre :: avis}"></div>
+    <form class="fiche" method="post" action="/gestion/compte">
+        <h2>Changer le mot de passe</h2>
+        <input type="hidden" name="jeton" th:value="${admin.jeton}">
+        <label for="ancien">Mot de passe actuel</label>
+        <input id="ancien" name="ancien" type="password" required autocomplete="current-password">
+        <label for="nouveau">Nouveau mot de passe, 8 caractères au moins</label>
+        <input id="nouveau" name="nouveau" type="password" required minlength="8" autocomplete="new-password">
+        <p class="note">Trois mots sans rapport entre eux conviennent bien.</p>
+        <div class="bts"><button class="n">Changer</button></div>
+    </form>
+</main>
+</body>
+</html>

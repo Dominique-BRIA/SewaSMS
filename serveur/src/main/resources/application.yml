@@ -16,6 +16,8 @@ server:
   address: 127.0.0.1
   port: 8090
   shutdown: graceful
+  # Derrière Caddy, le serveur ne connaît pas l'adresse complète du site.
+  tomcat.use-relative-redirects: true
   error.include-message: never
 
 # Les secrets viennent de l'environnement : SEWASMS_CLE_SERVEUR et SEWASMS_SECRET_NUMEROS, 32 octets en hexadécimal.
@@ -24,5 +26,7 @@ sewasms:
   # Clés publiques, en base64, des téléphones qui envoient les codes d'activation. Vide : chaque téléphone s'envoie le sien.
   telephones-service: []
   codes-par-jour: 70
+  # Nom du site par lequel la gestion s'ouvre depuis Internet. Vide : depuis la machine seulement.
+  gestion-publique: ""
   # Compte de service Firebase, qui réveille les téléphones endormis. Vide : seuls les téléphones à l'écoute sont prévenus.
   firebase: ""

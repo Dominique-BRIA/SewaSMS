@@ -189,19 +189,40 @@ class PagesGestion(private val administrateurs: Administrateurs, private val ges
     fun connexion() = if (administrateurs.aucun) "redirect:/gestion/installation" else "gestion/connexion"
 
     @PostMapping("/connexion")
-    fun connecter(@RequestParam nom: String, @RequestParam motDePasse: String, m: Model, r: HttpServletResponse): String {
-        val session = administrateurs.connecter(nom, motDePasse)
-        if (session != null) return ouvrir(session, r)
+    fun connecter(@RequestAttribute origine: Origine, @RequestParam nom: String, @RequestParam motDePasse: String, m: Model, r: HttpServletResponse): String = try {
+        ouvrir(administrateurs.connecter(nom, motDePasse, origine), origine, r)
+    } catch (e: Refus) {
         m.addAttribute("nom", nom)
-        m.addAttribute("erreur", if (administrateurs.bloque) "Trop d’essais. Attendez 15 minutes." else "Connexion refusée. Vérifiez le nom et le mot de passe.")
-        return "gestion/connexion"
+        m.addAttribute("erreur", expliquer(e))
+        "gestion/connexion"
+    }
+
+    private fun expliquer(e: Refus) = when (e.raison) {
+        "BLOQUE" -> "Trop d’essais. Attendez 15 minutes."
+        "IDENTIFIANTS" -> "Connexion refusée. Vérifiez le nom et le mot de passe."
+        "ANCIEN" -> "Le mot de passe actuel est faux."
+        "FAIBLE" -> "Ce mot de passe est trop facile à deviner pour Internet. Changez-le depuis l’ordinateur, avec gestion.bat."
+        else -> e.raison
     }
 
     @PostMapping("/deconnexion")
-    fun deconnecter(q: HttpServletRequest, r: HttpServletResponse): String {
+    fun deconnecter(@RequestAttribute origine: Origine, q: HttpServletRequest, r: HttpServletResponse): String {
         administrateurs.deconnecter(q.cookies?.firstOrNull { it.name == AccesGestion.COOKIE }?.value)
-        r.addCookie(AccesGestion.cookie("", 0))
+        r.addCookie(AccesGestion.cookie(AccesGestion.COOKIE, "", 0, origine))
         return "redirect:/gestion/connexion"
+    }
+
+    @GetMapping("/compte")
+    fun compte() = "gestion/compte"
+
+    @PostMapping("/compte")
+    fun changer(@RequestAttribute origine: Origine, @RequestAttribute session: SessionAdmin, @RequestParam ancien: String, @RequestParam nouveau: String, m: Model, r: HttpServletResponse, a: RedirectAttributes): String = try {
+        ouvrir(administrateurs.changer(session, ancien, nouveau, origine), origine, r)
+        a.addFlashAttribute("fait", "Mot de passe changé. Les autres appareils sont déconnectés.")
+        "redirect:/gestion/compte"
+    } catch (e: Refus) {
+        m.addAttribute("erreur", expliquer(e))
+        "gestion/compte"
     }
 
     /** [code] : donné par la machine du serveur dans l'adresse de la page, ou recopié à la main. */
@@ -213,10 +234,10 @@ class PagesGestion(private val administrateurs: Administrateurs, private val ges
     }
 
     @PostMapping("/installation")
-    fun installer(@RequestParam installation: String, @RequestParam nom: String?, @RequestParam motDePasse: String?, m: Model, r: HttpServletResponse): String {
+    fun installer(@RequestAttribute origine: Origine, @RequestParam installation: String, @RequestParam nom: String?, @RequestParam motDePasse: String?, m: Model, r: HttpServletResponse): String {
         if (!administrateurs.aucun) return "redirect:/gestion/connexion"
         if (!verifier(installation, m) || nom == null || motDePasse == null) return "gestion/installation"
-        val erreur = administrateurs.installer(installation, nom, motDePasse) ?: return ouvrir(administrateurs.connecter(nom, motDePasse)!!, r)
+        val erreur = administrateurs.installer(installation, nom, motDePasse) ?: return ouvrir(administrateurs.connecter(nom, motDePasse, origine), origine, r)
         m.addAttribute("erreur", erreur)
         m.addAttribute("nom", nom)
         return "gestion/installation"
@@ -225,12 +246,13 @@ class PagesGestion(private val administrateurs: Administrateurs, private val ges
     private fun verifier(code: String, m: Model): Boolean {
         val permis = administrateurs.installationPermise(code)
         if (permis) m.addAttribute("installation", code)
-        else m.addAttribute("erreur", if (administrateurs.bloque) "Trop d’essais. Attendez 15 minutes." else "Code d’installation faux.")
+        else m.addAttribute("erreur", if (administrateurs.bloque(Administrateurs.LOCALE)) "Trop d’essais. Attendez 15 minutes." else "Code d’installation faux.")
         return permis
     }
 
-    private fun ouvrir(session: String, r: HttpServletResponse): String {
-        r.addCookie(AccesGestion.cookie(session, -1))
+    private fun ouvrir(session: String, o: Origine, r: HttpServletResponse): String {
+        r.addCookie(AccesGestion.cookie(AccesGestion.COOKIE, session, -1, o))
+        r.addCookie(AccesGestion.cookie(AccesGestion.APPAREIL, administrateurs.marque(administrateurs.session(session)!!.id), 400 * 86_400, o))
         return "redirect:/gestion/signalements"
     }
 

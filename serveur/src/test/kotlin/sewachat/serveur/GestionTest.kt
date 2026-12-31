@@ -27,6 +27,7 @@ class GestionTest {
         fun reglages(r: DynamicPropertyRegistry) {
             ServeurTest.reglages(r)
             r.add("sewasms.telephones-service") { "" }
+            r.add("sewasms.gestion-publique") { "sewa.exemple" }
         }
     }
 
@@ -57,19 +58,19 @@ class GestionTest {
     @BeforeEach fun vider() {
         jdbc.sql("TRUNCATE membre, administrateur, reglage RESTART IDENTITY CASCADE").update()
         regles.oublier()
-        ReflectionTestUtils.setField(administrateurs, "echecs", 0)
-        ServeurTest.maintenant += Duration.ofMinutes(20)
+        ServeurTest.maintenant += Duration.ofHours(2)
     }
 
     private fun installer() {
         administrateurs.annoncer()
         val installation = ReflectionTestUtils.getField(administrateurs, "installation") as String
-        assertEquals("/gestion/installation", aller("/gestion/connexion").vers?.substringAfter(":$port"))
+        assertEquals("/gestion/installation", aller("/gestion/connexion").vers)
         assertTrue("Code d’installation faux" in aller("/gestion/installation", mapOf("installation" to "autre")).texte)
         // Le code dans l'adresse suffit : il reste à choisir un nom et un mot de passe.
         assertTrue("Créer le compte" in aller("/gestion/installation?code=$installation").texte)
         val champs = mapOf("installation" to installation, "nom" to "Dominique", "motDePasse" to motDePasse)
         assertTrue("8 caractères" in aller("/gestion/installation", champs + ("motDePasse" to "court")).texte)
+        assertTrue("trop facile" in aller("/gestion/installation", champs + ("motDePasse" to "dominique2026")).texte)
         assertEquals(0, compter("SELECT count(*) FROM administrateur"))
         assertEquals(302, aller("/gestion/installation", champs).statut)
         assertEquals(1, compter("SELECT count(*) FROM administrateur"))
@@ -100,6 +101,69 @@ class GestionTest {
         assertEquals(200, aller("/gestion/outfit.ttf").statut)
         assertEquals(200, aller("/gestion/ic_launcher.webp").statut)
         assertTrue(aller("/gestion/journal").vers!!.endsWith("/gestion/connexion"))
+    }
+
+    /** Une demande telle que Caddy la transmet. */
+    private class Site(val port: Int) {
+        val temoins = LinkedHashMap<String, String>()
+        var attributs = ""
+        fun aller(chemin: String, corps: String? = null, ip: String = "41.0.0.1", nom: String = "sewa.exemple", protocole: String = "https"): Pair<Int, String> =
+            java.net.Socket("127.0.0.1", port).use { s ->
+                val o = corps?.toByteArray()
+                val t = temoins.entries.joinToString("; ") { "${it.key}=${it.value}" }
+                s.getOutputStream().write((if (o == null) "GET" else "POST").plus(" $chemin HTTP/1.1\r\nConnection: close\r\nHost: $nom\r\nX-Forwarded-For: $ip\r\nX-Forwarded-Proto: $protocole\r\nCookie: $t\r\n" +
+                    (o?.let { "Content-Type: application/x-www-form-urlencoded\r\nContent-Length: ${it.size}\r\n" } ?: "") + "\r\n").toByteArray() + (o ?: ByteArray(0)))
+                val r = s.getInputStream().readAllBytes().decodeToString()
+                for (l in r.substringBefore("\r\n\r\n").lines().filter { it.startsWith("Set-Cookie: ", true) }) {
+                    attributs = l
+                    val (n, v) = l.substringAfter(": ").substringBefore(';').split('=', limit = 2)
+                    if (v.isEmpty()) temoins -= n else temoins[n] = v
+                }
+                r.substring(9, 12).toInt() to r
+            }
+        fun connecter(motDePasse: String, ip: String = "41.0.0.1") = aller("/gestion/connexion", "nom=Dominique&motDePasse=" + URLEncoder.encode(motDePasse, "UTF-8"), ip)
+    }
+
+    @Test fun parInternet() {
+        assertEquals(404, Site(port).aller("/gestion/installation").first, "le premier compte ne se crée pas depuis Internet")
+        installer()
+        val tel = Site(port)
+        assertEquals(404, tel.aller("/gestion/connexion", nom = "autre.exemple").first)
+        assertEquals(404, tel.aller("/gestion/connexion", protocole = "http").first)
+        assertEquals(404, tel.aller("/gestion/connexion", nom = "localhost").first)
+        assertEquals(200, tel.aller("/gestion/connexion").first)
+        val (statut, r) = tel.connecter(motDePasse)
+        assertEquals(302, statut)
+        assertTrue("Location: /gestion/signalements" in r)
+        for (x in listOf("Secure", "HttpOnly", "SameSite=Strict")) assertTrue(x in tel.attributs, x)
+        assertEquals(200, tel.aller("/gestion/signalements").first)
+        assertTrue("nouvel appareil" in tel.aller("/gestion/journal").second)
+
+        // Un inconnu insiste, depuis une adresse puis depuis beaucoup d'autres.
+        repeat(5) { Site(port).connecter("faux $it", "102.0.0.9") }
+        assertTrue("Trop d’essais" in Site(port).connecter(motDePasse, "102.0.0.9").second)
+        assertEquals(302, Site(port).connecter(motDePasse, "102.0.0.8").first, "les autres adresses ne sont pas touchées")
+        repeat(25) { Site(port).connecter("faux $it", "103.0.0.$it") }
+        assertTrue("Trop d’essais" in Site(port).connecter(motDePasse, "104.0.0.1").second)
+        // Le téléphone de l'administrateur, déjà connu, entre toujours.
+        tel.temoins -= "sewasms_gestion"
+        assertEquals(302, tel.connecter(motDePasse, "104.0.0.2").first)
+        assertFalse("nouvel appareil" in tel.aller("/gestion/journal").second.substringAfter("<table>").substringBefore("Connexion par Internet, nouvel").take(400))
+
+        // Changer le mot de passe déconnecte les autres et oublie leurs appareils.
+        aller("/gestion/connexion", mapOf("nom" to "Dominique", "motDePasse" to motDePasse))
+        assertEquals(200, aller("/gestion/compte").statut)
+        assertTrue("actuel est faux" in aller("/gestion/compte", mapOf("jeton" to jeton, "ancien" to "x", "nouveau" to "girafe parapluie 9")).texte)
+        assertTrue("trop facile" in aller("/gestion/compte", mapOf("jeton" to jeton, "ancien" to motDePasse, "nouveau" to "azerty1234")).texte)
+        agir("/gestion/compte", "ancien" to motDePasse, "nouveau" to "girafe parapluie 9")
+        assertTrue("Mot de passe changé" in aller("/gestion/compte").texte)
+        assertEquals(302, tel.aller("/gestion/signalements").first)
+        assertTrue("Trop d’essais" in tel.connecter("girafe parapluie 9", "105.0.0.1").second, "son ancienne marque ne vaut plus rien")
+        ServeurTest.maintenant += Duration.ofMinutes(61)
+        assertEquals(302, tel.connecter("girafe parapluie 9", "105.0.0.1").first)
+
+        // Un mot de passe facile, choisi avant cette règle, n'ouvre pas la porte d'Internet.
+        for ((m, bon) in listOf("dominique2026" to false, "girafe parapluie 9" to true, "12345678" to false, "aaaaaaaaaa" to false, "Sewa2026" to false)) assertEquals(bon, Administrateurs.faiblesse(m, "Dominique") == null, m)
     }
 
     @Test fun connexionProtegee() {

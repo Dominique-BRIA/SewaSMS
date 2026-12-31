@@ -17,7 +17,7 @@
     </a>
     <form class="qui" method="post" action="/gestion/deconnexion">
         <input type="hidden" name="jeton" th:value="${admin.jeton}">
-        <div th:text="${admin.nom}"></div>
+        <a href="/gestion/compte" th:text="${admin.nom}" th:attr="aria-current=${page == 'compte' ? 'page' : null}"></a>
         <button>Se déconnecter</button>
     </form>
 </nav>
