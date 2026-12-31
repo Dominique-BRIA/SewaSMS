@@ -33,7 +33,14 @@ enum class Aide { NON, FAMILLE, TOUS }
 
 class Code(val id: UUID, val numero: String, val texte: String)
 
-/** Vérifie les numéros. Ils ne restent qu'en mémoire, dix minutes au plus. */
+/** [code] : à s'envoyer à soi-même par SMS, ou vide si un téléphone de service s'en charge. */
+class DemandeCode(val code: String?)
+
+/**
+ * Vérifie les numéros. Ils ne restent qu'en mémoire, dix minutes au plus.
+ * Sans téléphone de service, le téléphone s'envoie le code à lui-même et constate son arrivée. Le serveur le croit alors sur parole :
+ * il refuse seulement de reprendre un numéro dont le téléphone actuel vient de donner signe de vie.
+ */
 @Service
 class Activation(private val base: Base, private val reglages: Reglages, private val horloge: Horloge, private val reveil: Reveil) {
     private class EnCours(val id: UUID, val numero: String, val code: String, val fin: Instant, var essais: Int = 0, var remis: Boolean = false)
@@ -43,9 +50,10 @@ class Activation(private val base: Base, private val reglages: Reglages, private
     private val historique = HashMap<String, MutableList<Instant>>()
     private val service = reglages.telephonesService.toSet()
 
-    fun demander(moi: Moi, numero: String) {
+    fun demander(moi: Moi, numero: String): DemandeCode {
         if (!reglages.numerosAcceptes.matcher(numero).matches()) refuser("NUMERO", HttpStatus.BAD_REQUEST)
-        if (service.isEmpty()) refuser("PAS_DE_TELEPHONE_DE_SERVICE", HttpStatus.SERVICE_UNAVAILABLE)
+        val code = "%06d".format(hasard.nextInt(1_000_000))
+        if (service.isEmpty()) verifierLibre(moi, numero)
         synchronized(this) {
             val maintenant = horloge.maintenant()
             historique.values.removeAll { l -> l.removeAll { it < maintenant - JOUR }; l.isEmpty() }
@@ -53,12 +61,20 @@ class Activation(private val base: Base, private val reglages: Reglages, private
             if (compte(nom(moi)) >= PAR_PERSONNE || compte(empreinte(numero)) >= PAR_PERSONNE || compte("tous") >= reglages.codesParJour)
                 refuser("TROP_DE_CODES", HttpStatus.TOO_MANY_REQUESTS)
             for (n in listOf(nom(moi), empreinte(numero), "tous")) historique.getOrPut(n) { ArrayList() } += maintenant
-            demandes[nom(moi)] = EnCours(UUID.randomUUID(), numero, "%06d".format(hasard.nextInt(1_000_000)), maintenant + VALIDITE)
+            demandes[nom(moi)] = EnCours(UUID.randomUUID(), numero, code, maintenant + VALIDITE)
         }
+        if (service.isEmpty()) return DemandeCode(code)
         base.lire {
             base.jdbc.sql("SELECT id_membre FROM membre WHERE cle_publique IN (:cles)").param("cles", service.map { Base64.getDecoder().decode(it) })
                 .query(Long::class.java).tous()
         }.forEach { reveil.prevenir(it) }
+        return DemandeCode(null)
+    }
+
+    private fun verifierLibre(moi: Moi, numero: String) = base.lire { maintenant ->
+        val pris = base.jdbc.sql("SELECT count(*) FROM membre WHERE empreinte_numero = :e AND cle_publique <> :c AND derniere_vue > :t")
+            .param("e", hmac(reglages.secretNumeros, numero.toByteArray())).param("c", moi.cle).param("t", (maintenant - VIVANT).sql()).query(Int::class.java).single()
+        if (pris > 0) refuser("NUMERO_UTILISE", HttpStatus.CONFLICT)
     }
 
     /** Les codes à envoyer par SMS, pour un téléphone de service seulement. */
@@ -81,6 +97,7 @@ class Activation(private val base: Base, private val reglages: Reglages, private
             demandes.remove(nom(moi))
             d.numero
         }
+        if (service.isEmpty()) verifierLibre(moi, numero)
         base.ecrire { rattacher(moi.cle, hmac(reglages.secretNumeros, numero.toByteArray())) }
     }
 
@@ -121,6 +138,7 @@ class Activation(private val base: Base, private val reglages: Reglages, private
     companion object {
         private val JOUR = Duration.ofDays(1)
         private val VALIDITE = Duration.ofMinutes(10)
+        private val VIVANT = Duration.ofMinutes(10)
         private const val PAR_PERSONNE = 3
         private const val ESSAIS = 5
     }

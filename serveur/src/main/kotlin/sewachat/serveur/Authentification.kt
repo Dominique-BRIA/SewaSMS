@@ -38,19 +38,19 @@ class Authentification(private val base: Base, private val reglages: Reglages, p
         val maintenant = horloge.maintenant()
         val corps = q.inputStream.readNBytes(CORPS_MAX + 1)
         if (corps.size > CORPS_MAX) return repondre(r, 413, "TROP_LONG")
-        val cle = decoder(q.getHeader("Sewa-Cle"))?.takeIf { it.size == 32 } ?: return repondre(r, 401, "SIGNATURE")
-        val signature = decoder(q.getHeader("Sewa-Signature")) ?: return repondre(r, 401, "SIGNATURE")
-        val date = q.getHeader("Sewa-Date")?.toLongOrNull() ?: return repondre(r, 401, "SIGNATURE")
+        val cle = decoder(q.getHeader("Sewa-Cle"))?.takeIf { it.size == 32 } ?: return repondre(r, 403, "SIGNATURE")
+        val signature = decoder(q.getHeader("Sewa-Signature")) ?: return repondre(r, 403, "SIGNATURE")
+        val date = q.getHeader("Sewa-Date")?.toLongOrNull() ?: return repondre(r, 403, "SIGNATURE")
         if (abs(date - maintenant.toEpochMilli()) > ECART_MAX) {
             // L'horloge du téléphone est fausse : il recommence avec la nôtre.
             r.setHeader("Sewa-Date", maintenant.toEpochMilli().toString())
-            return repondre(r, 401, "HEURE")
+            return repondre(r, 403, "HEURE")
         }
         val nom = Base64.getEncoder().encodeToString(cle)
         val connu = liens[nom]
-        val lien = connu ?: LienServeur.duServeur(reglages.cles, cle) ?: return repondre(r, 401, "SIGNATURE")
+        val lien = connu ?: LienServeur.duServeur(reglages.cles, cle) ?: return repondre(r, 403, "SIGNATURE")
         val chemin = q.requestURI + (q.queryString?.let { "?$it" } ?: "")
-        if (!lien.verifier(q.method, chemin, date, corps, signature)) return repondre(r, 401, "SIGNATURE")
+        if (!lien.verifier(q.method, chemin, date, corps, signature)) return repondre(r, 403, "SIGNATURE")
         if (connu == null) liens[nom] = lien
         if (tropDeDemandes(nom, maintenant.epochSecond / 60)) return repondre(r, 429, "TROP_DE_DEMANDES")
 

@@ -138,24 +138,23 @@ class EntraideTest {
         assertNotNull(LienServeur.duServeur(serveur, x.b.cles.publique)!!.verifierAttestation(x.a.cles.publique, a))
         assertTrue(x.b.s.contact(x.a.numero)!!.dateAttestation > 0)
 
-        // Dans l'autre sens, il faut un SMS, et un seul.
-        assertTrue(x.a.moteur.attestationUtile(x.contactDeA()))
-        repeat(3) { x.a.moteur.attester(x.b.numero) }
-        x.attendre(20)
-        assertEquals(2, x.a.envoyes)
-        x.a.moteur.attester(x.b.numero)
-        x.attendre(20)
-        assertEquals(2, x.a.envoyes)
+        // Dans l'autre sens, elle voyage dans le premier accusé.
+        repeat(2) {
+            x.b.moteur.envoyerTexte(x.a.numero, "Bonjour")
+            x.attendre(20)
+        }
+        assertEquals("une clé et deux accusés", 3, x.a.envoyes)
+        assertTrue(x.contactDeA().dateAttestation > 0)
         assertNotNull(LienServeur.duServeur(serveur, x.a.cles.publique)!!.verifierAttestation(x.b.cles.publique, x.b.s.contact(x.a.numero)!!.attestation!!))
     }
 
     @Test fun unInconnuNEstPasUnProche() {
         val x = banc(famille = false)
         x.lier()
-        x.a.moteur.attester(x.b.numero)
+        x.b.moteur.envoyerTexte(x.a.numero, "Bonjour")
         x.attendre(20)
-        assertEquals(1, x.a.envoyes)
         assertNull(x.contactDeA().attestation)
+        assertNull(x.b.s.contact(x.a.numero)!!.attestation)
         x.a.issue = Issue.REFUSE
         val id = x.a.moteur.envoyerTexte(x.b.numero, "Bonjour")!!
         x.attendre(60)
@@ -290,6 +289,56 @@ class EntraideTest {
         assertEquals(EtatMessage.CONFIE, x.a.s.message(id)!!.etat)
         x.relayer(d, demande.prochain until demande.objectif)
         assertEquals("Bonjour. ".repeat(100), x.dernier(x.b, x.a).texte)
+    }
+
+    @Test fun internetDAbordPuisSms() {
+        val x = banc()
+        x.lier()
+        x.a.enLigne = true
+        x.b.enLigne = true
+        val avant = x.a.envoyes + x.b.envoyes
+        val id = x.a.moteur.envoyerTexte(x.b.numero, "Par Internet")!!
+        val t = x.a.moteur.aConfier().single()
+        assertTrue(t.internet)
+        val d = x.a.moteur.depot(t.id)!!
+        x.a.moteur.suivre(t.id, SuiviRelais.CONFIE)
+        assertEquals(EtatMessage.ATTENTE, x.a.s.message(id)!!.etat)
+        x.relayer(d, 0 until d.k)
+        assertArrayEquals(d.id, x.b.relaisRecus.single())
+        // L'annonce de l'arrivée se perd : après une minute, le message repart en SMS, sans doublon chez B.
+        x.attendre(90)
+        assertEquals(1, x.b.s.messages(x.a.numero).size)
+        assertEquals(EtatMessage.RECU, x.a.s.message(id)!!.etat)
+        assertEquals(avant + 2, x.a.envoyes + x.b.envoyes)
+
+        val id2 = x.a.moteur.envoyerTexte(x.b.numero, "B est déconnecté")!!
+        x.a.moteur.suivre(x.a.moteur.aConfier().single().id, SuiviRelais.EXPIRE)
+        x.attendre(20)
+        assertEquals(EtatMessage.RECU, x.a.s.message(id2)!!.etat)
+        x.a.moteur.envoyerTexte(x.b.numero, "Par Internet")
+        x.a.moteur.suivre(x.a.moteur.aConfier().single().id, SuiviRelais.REFUSE)
+        x.attendre(400)
+        x.a.moteur.envoyerTexte(x.b.numero, "Encore")
+        x.a.moteur.suivre(x.a.moteur.aConfier().single().id, SuiviRelais.RECU)
+        assertEquals(EtatMessage.RECU, x.dernier(x.a, x.b).etat)
+    }
+
+    @Test fun contactBloque() {
+        val x = banc()
+        x.lier()
+        x.b.moteur.bloquer(x.a.numero, true)
+        x.a.moteur.envoyerTexte(x.b.numero, "Bonjour")
+        x.attendre(30)
+        x.b.moteur.recevoirOrdinaire(x.a.numero, "Bonjour")
+        x.a.issue = Issue.REFUSE
+        val id = x.a.moteur.envoyerTexte(x.b.numero, "Par un relais")!!
+        x.attendre(60)
+        x.a.moteur.confier(id)
+        x.relayer(x.a.moteur.depot(x.a.moteur.aConfier().single().id)!!, 0..0)
+        assertTrue(x.b.s.messages(x.a.numero).isEmpty())
+        x.b.moteur.bloquer(x.a.numero, false)
+        x.b.moteur.recevoirOrdinaire(x.a.numero, "Bonjour")
+        assertEquals(1, x.b.s.messages(x.a.numero).size)
     }
 
     @Test fun nouvelleCle() {

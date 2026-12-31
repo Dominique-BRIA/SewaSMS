@@ -36,6 +36,8 @@ data class Contact(
     val attestation: ByteArray? = null,
     /** Date d'envoi de la nôtre, ou 0. */
     val dateAttestation: Long = 0,
+    /** Plus rien de ce contact n'est reçu sur ce téléphone. */
+    val bloque: Boolean = false,
 ) {
     val peutEcrire get() = etat == EtatContact.NON_VERIFIE || etat == EtatContact.VERIFIE
 
@@ -131,6 +133,8 @@ data class Transfert(
     val echeance: Long = 0,
     val date: Long,
     val derniereActivite: Long = date,
+    /** Un envoi par Internet seulement : s'il échoue, le message part en SMS. */
+    val internet: Boolean = false,
 ) {
     /** Un SMS ordinaire : [bloc] contient son texte. */
     val ordinaire get() = k == 0
@@ -290,6 +294,8 @@ interface Evenements {
     fun messageRecu(c: Contact, m: Message) {}
     /** Un message déjà confié au serveur ne doit plus partir. */
     fun relaisAnnule(id: ByteArray) {}
+    /** Un message arrivé grâce au serveur est complet, ou l'accusé de l'un des nôtres est arrivé par SMS. */
+    fun relaisRecu(id: ByteArray) {}
 }
 
 /** Ce que l'application sait de l'entourage. */
@@ -299,6 +305,12 @@ interface Entourage {
 
     /** Vrai si ce numéro est dans le répertoire et que l'utilisateur ne l'a pas retiré de sa famille. */
     fun estProche(numero: String): Boolean
+
+    /** Le serveur est joignable : un accusé peut passer par Internet au lieu de coûter un SMS. */
+    val enLigne: Boolean
+
+    /** Vrai s'il faut d'abord essayer Internet pour ce numéro. */
+    fun parInternet(numero: String): Boolean
 }
 
 /** Ce qui permet de prouver au serveur ce qu'un contact a écrit. */
@@ -313,6 +325,14 @@ class SmsSortant internal constructor(
     internal val mesure: Long? = null,
     /** Un SMS ordinaire : [octets] est vide. */
     val texte: String? = null,
-)
+    /** Un SMS envoyé pour quelqu'un d'autre : le numéro de la tâche. */
+    val relais: Long? = null,
+) {
+    companion object {
+        /** Un texte lisible, sans lien avec une conversation. */
+        fun ordinaire(numero: String, texte: String) = SmsSortant(numero, Transport.UNICODE, ByteArray(0), texte = texte)
+        fun relaye(numero: String, transport: Transport, octets: ByteArray, tache: Long) = SmsSortant(numero, transport, octets, relais = tache)
+    }
+}
 
 enum class Issue { ENVOYE, PAS_DE_RESEAU, REFUSE }

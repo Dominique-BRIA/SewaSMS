@@ -116,6 +116,8 @@
                             <sourceDirs>
                                 <sourceDir>${project.basedir}/src/test/kotlin</sourceDir>
                                 <sourceDir>${protocole}/scenarios/kotlin</sourceDir>
+                                <!-- La partie de l'application qui parle au serveur est essayée ici, avec lui. -->
+                                <sourceDir>${project.basedir}/../liaison/src/main/kotlin</sourceDir>
                             </sourceDirs>
                         </configuration>
                     </execution>

@@ -17,6 +17,6 @@ server:
 # Les secrets viennent de l'environnement : SEWASMS_CLE_SERVEUR et SEWASMS_SECRET_NUMEROS, 32 octets en hexadécimal.
 sewasms:
   numeros-acceptes: '\+237[26]\d{8}'
-  # Clés publiques, en base64, des téléphones qui envoient les codes d'activation.
+  # Clés publiques, en base64, des téléphones qui envoient les codes d'activation. Vide : chaque téléphone s'envoie le sien.
   telephones-service: []
   codes-par-jour: 70

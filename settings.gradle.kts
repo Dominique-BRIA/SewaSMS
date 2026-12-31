@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "SewaSMS"
-include(":protocole", ":codec", ":transport", ":app")
+include(":protocole", ":liaison", ":codec", ":transport", ":app")

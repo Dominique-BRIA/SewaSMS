@@ -27,6 +27,8 @@ class Banc(
         /** Les numéros du répertoire. */
         val repertoire = HashSet<String>()
         val relaisAnnules = ArrayList<ByteArray>()
+        val relaisRecus = ArrayList<ByteArray>()
+        var enLigne = false
         val clesChangees = ArrayList<Contact>()
         var moteur = demarrer()
             private set
@@ -39,9 +41,12 @@ class Banc(
         private fun demarrer() = Moteur(s, Cles.nouvelles().also { cles = it }, { heure }, object : Evenements {
             override fun cleChangee(c: Contact) { clesChangees += c }
             override fun relaisAnnule(id: ByteArray) { relaisAnnules += id }
+            override fun relaisRecu(id: ByteArray) { relaisRecus += id }
         }, object : Entourage {
             override val serveur get() = this@Banc.serveur
             override fun estProche(numero: String) = numero in repertoire
+            override val enLigne get() = this@Telephone.enLigne
+            override fun parInternet(numero: String) = this@Telephone.enLigne
         })
         var envoyes = 0
         var libre = 0L

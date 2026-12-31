@@ -23,6 +23,8 @@ class Telephone(private val port: Int, private val serveur: ByteArray, val numer
     val moteur = Moteur(s, cles, { heure().toEpochMilli() }, entourage = object : Entourage {
         override val serveur get() = this@Telephone.serveur
         override fun estProche(numero: String) = numero in repertoire
+        override val enLigne get() = false
+        override fun parInternet(numero: String) = false
     })
     private val lien = LienServeur.duTelephone(cles, serveur)!!
     var depuis = 0L
