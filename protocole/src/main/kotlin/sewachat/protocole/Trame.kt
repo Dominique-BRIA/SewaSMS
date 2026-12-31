@@ -16,7 +16,13 @@ enum class TypeTrame(val code: Int, val tailleFixe: Int?) {
 
     /** Un message vocal. La version 1.2 ne connaît pas ces deux types et les ignore. */
     VOIX(11, null),
-    VOIX_CLAIR(12, null);
+    VOIX_CLAIR(12, null),
+
+    /** Un SMS envoyé par le téléphone d'un proche ou d'un volontaire. Les versions 1 ignorent ce type et le suivant. */
+    RELAIS(13, null),
+
+    /** « Vous êtes un proche » : à présenter au serveur. */
+    ATTESTATION(14, LienServeur.TAILLE_ATTESTATION + TAILLE_CODE);
 
     val clair get() = this == IMG_CLAIR || this == VOIX_CLAIR
     val vocal get() = this == VOIX || this == VOIX_CLAIR
@@ -31,16 +37,25 @@ const val TAILLE_ENTETE = 5
 const val TAILLE_CODE = 16
 
 /** Un SMS du protocole : en-tête de 5 octets, puis les données. */
-class Trame(val type: TypeTrame, val tid: Int, val idx: Int, val k: Int, val donnees: ByteArray) {
+class Trame(
+    val type: TypeTrame,
+    val tid: Int,
+    val idx: Int,
+    val k: Int,
+    val donnees: ByteArray,
+    /** Octets ajoutés après les données d'un type de taille fixe. Les versions 1 les ignorent. */
+    val ajout: ByteArray = ByteArray(0),
+) {
 
     fun octets(): ByteArray {
-        val o = ByteArray(TAILLE_ENTETE + donnees.size)
+        val o = ByteArray(TAILLE_ENTETE + donnees.size + ajout.size)
         o[0] = ((VERSION shl 5) or type.code).toByte()
         o[1] = (tid shr 8).toByte()
         o[2] = tid.toByte()
         o[3] = idx.toByte()
         o[4] = k.toByte()
         donnees.copyInto(o, TAILLE_ENTETE)
+        ajout.copyInto(o, TAILLE_ENTETE + donnees.size)
         return o
     }
 
@@ -62,6 +77,7 @@ class Trame(val type: TypeTrame, val tid: Int, val idx: Int, val k: Int, val don
                 o[3].toInt() and 0xFF,
                 o[4].toInt() and 0xFF,
                 o.copyOfRange(TAILLE_ENTETE, fin),
+                o.copyOfRange(fin, o.size),
             )
         }
     }

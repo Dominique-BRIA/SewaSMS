@@ -441,6 +441,8 @@ private fun EtatEnvoi(m: Message, envoi: Transfert?) {
         EtatMessage.EN_COURS -> if (envoi?.etat == EtatTransfert.ENVOI && !envoi.reponse) Etat(R.drawable.ic_clock, "Envoi") else Etat(R.drawable.ic_check, "Envoyé")
         EtatMessage.RECU -> Etat(R.drawable.ic_check_check, "Reçu")
         EtatMessage.ENVOYE, EtatMessage.NON_CONFIRME -> Etat(R.drawable.ic_check, "Envoyé")
+        EtatMessage.CONFIE -> Etat(R.drawable.ic_clock, "Confié")
+        EtatMessage.RELAYE -> Etat(R.drawable.ic_check, "Envoyé grâce à l’entraide")
         EtatMessage.NON_ENVOYE -> Etat(R.drawable.ic_circle_alert, "Non envoyé", c.erreur)
         EtatMessage.ANNULE -> Etat(R.drawable.ic_x, "Annulé")
         EtatMessage.ARRIVE, EtatMessage.ILLISIBLE -> Unit

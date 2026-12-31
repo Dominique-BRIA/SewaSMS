@@ -30,10 +30,33 @@ class Lien private constructor(
     private val reception: ByteArray,
     private val controleEnvoi: ByteArray,
     private val controleReception: ByteArray,
+    private val marqueEnvoi: ByteArray,
+    private val marqueReception: ByteArray,
+    private val engagementEnvoi: ByteArray,
+    private val engagementReception: ByteArray,
 ) {
+    /** Les données d'un SMS relayé : la marque, puis le fragment. */
+    fun marquer(tid: Int, idx: Int, k: Int, fragment: ByteArray) = marque(marqueEnvoi, tid, idx, k, fragment) + fragment
+
+    /** Rend le fragment si ce SMS relayé vient de ce contact, sinon null. */
+    fun reconnaitre(tid: Int, idx: Int, k: Int, donnees: ByteArray): ByteArray? {
+        if (donnees.size <= Marquage.TAILLE) return null
+        val f = donnees.copyOfRange(Marquage.TAILLE, donnees.size)
+        return if (MessageDigest.isEqual(marque(marqueReception, tid, idx, k, f), donnees.copyOf(Marquage.TAILLE))) f else null
+    }
+
+    private fun marque(cle: ByteArray, tid: Int, idx: Int, k: Int, fragment: ByteArray) =
+        hmac(cle, Trame(TypeTrame.RELAIS, tid, idx, k, fragment).octets()).copyOf(Marquage.TAILLE)
+
+    /** La clé qui permet de prouver ce qui a été écrit. Elle est propre à un message. */
+    fun cleEngagement(compteur: Long, recu: Boolean) = hmac(if (recu) engagementReception else engagementEnvoi, quatre(compteur))
+
     fun sceller(type: TypeTrame, compteur: Long, k: Int, clair: ByteArray) = chacha(true, envoi, type, compteur, k, clair)!!
 
     fun ouvrir(type: TypeTrame, compteur: Long, k: Int, scelle: ByteArray) = chacha(false, reception, type, compteur, k, scelle)
+
+    /** Relit ce que ce téléphone a lui-même scellé. */
+    fun relire(type: TypeTrame, compteur: Long, k: Int, scelle: ByteArray) = chacha(false, envoi, type, compteur, k, scelle)
 
     fun signer(type: TypeTrame, compteur: Long, idx: Int, k: Int, donnees: ByteArray) =
         donnees + code(controleEnvoi, type, compteur, idx, k, donnees)
@@ -48,49 +71,27 @@ class Lien private constructor(
 
     private fun chacha(chiffrer: Boolean, cle: ByteArray, type: TypeTrame, compteur: Long, k: Int, entree: ByteArray): ByteArray? {
         val c = quatre(compteur)
-        val a = ChaCha20Poly1305()
-        a.init(chiffrer, AEADParameters(KeyParameter(cle), 128, ByteArray(8) + c, byteArrayOf(type.code.toByte()) + c + k.toByte()))
-        val s = ByteArray(a.getOutputSize(entree.size))
-        return try {
-            val n = a.processBytes(entree, 0, entree.size, s, 0)
-            a.doFinal(s, n)
-            s
-        } catch (e: InvalidCipherTextException) {
-            null
-        }
+        return chacha(chiffrer, cle, ByteArray(8) + c, byteArrayOf(type.code.toByte()) + c + k.toByte(), entree)
     }
 
     private fun code(cle: ByteArray, type: TypeTrame, compteur: Long, idx: Int, k: Int, d: ByteArray): ByteArray {
-        val m = HMac(SHA256Digest())
-        m.init(KeyParameter(cle))
         val entete = byteArrayOf(type.code.toByte()) + quatre(compteur) + idx.toByte() + k.toByte()
-        m.update(entete, 0, entete.size)
-        m.update(d, 0, d.size)
-        return ByteArray(m.macSize).also { m.doFinal(it, 0) }.copyOf(TAILLE_CODE)
+        return hmac(cle, entete + d).copyOf(TAILLE_CODE)
     }
 
     companion object {
         /** Clé connue de tous : le contenu n'est pas secret, seulement contrôlé contre les erreurs. */
-        val ouvert = "SewaChat 2 contenu non chiffre   ".toByteArray().copyOf(32).let { Lien(it, it, it, it) }
+        val ouvert = "SewaChat 2 contenu non chiffre   ".toByteArray().copyOf(32).let { Lien(it, it, it, it, it, it, it, it) }
 
         /** Null si la clé reçue n'est pas utilisable. */
         fun etablir(moi: Cles, autre: ByteArray): Lien? {
-            val secret = ByteArray(32)
-            try {
-                val x = X25519Agreement()
-                x.init(X25519PrivateKeyParameters(moi.privee, 0))
-                x.calculateAgreement(X25519PublicKeyParameters(autre, 0), secret, 0)
-            } catch (e: RuntimeException) {
-                return null
-            }
-            fun cle(usage: String, de: ByteArray, vers: ByteArray): ByteArray {
-                val h = HKDFBytesGenerator(SHA256Digest())
-                h.init(HKDFParameters(secret, null, "SewaChat 2 $usage".toByteArray() + de + vers))
-                return ByteArray(32).also { h.generateBytes(it, 0, 32) }
-            }
+            val secret = secretCommun(moi, autre) ?: return null
+            fun cle(usage: String, de: ByteArray, vers: ByteArray) = deriver(secret, "SewaChat 2 $usage".toByteArray() + de + vers)
             return Lien(
                 cle("contenu", moi.publique, autre), cle("contenu", autre, moi.publique),
                 cle("controle", moi.publique, autre), cle("controle", autre, moi.publique),
+                cle("marque", moi.publique, autre), cle("marque", autre, moi.publique),
+                cle("engagement", moi.publique, autre), cle("engagement", autre, moi.publique),
             )
         }
     }
@@ -113,6 +114,42 @@ object CodeVerification {
 
     /** Six groupes de quatre chiffres, identiques sur les deux téléphones. */
     fun code(a: String, b: String): List<String> = listOf(a, b).sorted().joinToString("").chunked(4)
+}
+
+/** Null si la clé reçue n'est pas utilisable. */
+internal fun secretCommun(moi: Cles, autre: ByteArray): ByteArray? = try {
+    val x = X25519Agreement()
+    x.init(X25519PrivateKeyParameters(moi.privee, 0))
+    ByteArray(32).also { x.calculateAgreement(X25519PublicKeyParameters(autre, 0), it, 0) }
+} catch (e: RuntimeException) {
+    null
+}
+
+internal fun deriver(secret: ByteArray, usage: ByteArray): ByteArray {
+    val h = HKDFBytesGenerator(SHA256Digest())
+    h.init(HKDFParameters(secret, null, usage))
+    return ByteArray(32).also { h.generateBytes(it, 0, 32) }
+}
+
+fun hmac(cle: ByteArray, donnees: ByteArray): ByteArray {
+    val m = HMac(SHA256Digest())
+    m.init(KeyParameter(cle))
+    m.update(donnees, 0, donnees.size)
+    return ByteArray(m.macSize).also { m.doFinal(it, 0) }
+}
+
+/** Null si le contenu à ouvrir a été modifié. */
+internal fun chacha(chiffrer: Boolean, cle: ByteArray, nonce: ByteArray, associees: ByteArray, entree: ByteArray): ByteArray? {
+    val a = ChaCha20Poly1305()
+    a.init(chiffrer, AEADParameters(KeyParameter(cle), 128, nonce, associees))
+    val s = ByteArray(a.getOutputSize(entree.size))
+    return try {
+        val n = a.processBytes(entree, 0, entree.size, s, 0)
+        a.doFinal(s, n)
+        s
+    } catch (e: InvalidCipherTextException) {
+        null
+    }
 }
 
 internal fun quatre(n: Long) = byteArrayOf((n shr 24).toByte(), (n shr 16).toByte(), (n shr 8).toByte(), n.toByte())

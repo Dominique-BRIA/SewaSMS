@@ -273,8 +273,8 @@ private fun RowScope.Resume(l: Ligne) {
         m.genre == Genre.IMAGE -> Icone(R.drawable.ic_image, 20.dp, couleur)
         m.genre == Genre.VOIX -> Icone(R.drawable.ic_mic, 20.dp, couleur)
         m.etat == EtatMessage.RECU -> Icone(R.drawable.ic_check_check, 18.dp, couleur, "Reçu")
-        m.etat == EtatMessage.ENVOYE || m.etat == EtatMessage.NON_CONFIRME || m.etat == EtatMessage.EN_COURS -> Icone(R.drawable.ic_check, 18.dp, couleur, "Envoyé")
-        m.etat == EtatMessage.ATTENTE -> Icone(R.drawable.ic_clock, 18.dp, couleur, "En cours d’envoi")
+        m.etat == EtatMessage.ENVOYE || m.etat == EtatMessage.NON_CONFIRME || m.etat == EtatMessage.EN_COURS || m.etat == EtatMessage.RELAYE -> Icone(R.drawable.ic_check, 18.dp, couleur, "Envoyé")
+        m.etat == EtatMessage.ATTENTE || m.etat == EtatMessage.CONFIE -> Icone(R.drawable.ic_clock, 18.dp, couleur, "En cours d’envoi")
     }
     val texte = when {
         l.contact.cleChangee -> "A changé de téléphone"

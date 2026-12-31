@@ -10,7 +10,7 @@ import java.io.File
 import java.util.UUID
 
 /** La base du téléphone. [nom] null : base en mémoire, pour les essais. */
-class BaseSqlite(contexte: Context, nom: String? = "sewachat.db") : SQLiteOpenHelper(contexte, nom, null, 5), Stockage {
+class BaseSqlite(contexte: Context, nom: String? = "sewachat.db") : SQLiteOpenHelper(contexte, nom, null, 6), Stockage {
     private val dossier = File(contexte.filesDir, if (nom == null) "images-essai" else "images").apply { mkdirs() }
     private val db by lazy { writableDatabase }
 
@@ -19,7 +19,7 @@ class BaseSqlite(contexte: Context, nom: String? = "sewachat.db") : SQLiteOpenHe
             """CREATE TABLE contact(numero TEXT PRIMARY KEY, nom TEXT NOT NULL, etat TEXT NOT NULL, date_invitation INTEGER NOT NULL,
                nb_invitations INTEGER NOT NULL, cle_publique BLOB, cle_en_attente BLOB, compteur_en_attente INTEGER NOT NULL,
                date_acceptation INTEGER NOT NULL, moitie_code TEXT, compteur_envoi INTEGER NOT NULL, compteur_reception INTEGER NOT NULL,
-               taux_perte REAL NOT NULL, transport TEXT NOT NULL)""",
+               taux_perte REAL NOT NULL, transport TEXT NOT NULL, attestation BLOB, date_attestation INTEGER NOT NULL DEFAULT 0)""",
             """CREATE TABLE message(id INTEGER PRIMARY KEY AUTOINCREMENT, numero TEXT NOT NULL, recu INTEGER NOT NULL, genre TEXT NOT NULL,
                texte TEXT NOT NULL, image TEXT, mode TEXT, mode_max TEXT, etat TEXT NOT NULL, nette TEXT NOT NULL, nb_demandes INTEGER NOT NULL,
                date_demande INTEGER NOT NULL, compteur INTEGER NOT NULL, date INTEGER NOT NULL, lu INTEGER NOT NULL,
@@ -61,6 +61,10 @@ class BaseSqlite(contexte: Context, nom: String? = "sewachat.db") : SQLiteOpenHe
         if (de < 5) {
             db.execSQL("DROP INDEX IF EXISTS message_numero")
             db.execSQL("CREATE INDEX IF NOT EXISTS message_date ON message(numero, date, id)")
+        }
+        if (de < 6) {
+            db.execSQL("ALTER TABLE contact ADD COLUMN attestation BLOB")
+            db.execSQL("ALTER TABLE contact ADD COLUMN date_attestation INTEGER NOT NULL DEFAULT 0")
         }
     }
 
@@ -110,7 +114,7 @@ class BaseSqlite(contexte: Context, nom: String? = "sewachat.db") : SQLiteOpenHe
         Contact(
             texte("numero"), texte("nom"), enumeration("etat"), long("date_invitation"), entier("nb_invitations"), blob("cle_publique"),
             blob("cle_en_attente"), long("compteur_en_attente"), long("date_acceptation"), texteOuNul("moitie_code"), long("compteur_envoi"),
-            long("compteur_reception"), getDouble(i("taux_perte")), enumeration("transport"),
+            long("compteur_reception"), getDouble(i("taux_perte")), enumeration("transport"), blob("attestation"), long("date_attestation"),
         )
     }
 
@@ -124,7 +128,7 @@ class BaseSqlite(contexte: Context, nom: String? = "sewachat.db") : SQLiteOpenHe
                 "numero" to c.numero, "nom" to c.nom, "etat" to c.etat, "date_invitation" to c.dateCle, "nb_invitations" to c.nbCles,
                 "cle_publique" to c.clePublique, "cle_en_attente" to c.cleEnAttente, "compteur_en_attente" to c.compteurEnAttente,
                 "date_acceptation" to c.dateLiaison, "moitie_code" to c.moitieCode, "compteur_envoi" to c.compteurEnvoi,
-                "compteur_reception" to c.compteurReception, "taux_perte" to c.tauxPerte, "transport" to c.transport,
+                "compteur_reception" to c.compteurReception, "taux_perte" to c.tauxPerte, "transport" to c.transport, "attestation" to c.attestation, "date_attestation" to c.dateAttestation,
             ),
             SQLiteDatabase.CONFLICT_REPLACE,
         )

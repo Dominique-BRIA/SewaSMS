@@ -32,6 +32,10 @@ data class Contact(
     val compteurReception: Long = 0,
     val tauxPerte: Double = 0.03,
     val transport: Transport = Transport.BINAIRE,
+    /** La preuve, reçue de ce contact, que nous sommes l'un de ses proches. Elle se présente au serveur. */
+    val attestation: ByteArray? = null,
+    /** Date d'envoi de la nôtre, ou 0. */
+    val dateAttestation: Long = 0,
 ) {
     val peutEcrire get() = etat == EtatContact.NON_VERIFIE || etat == EtatContact.VERIFIE
 
@@ -56,8 +60,12 @@ enum class Genre { TEXTE, IMAGE, VOIX }
 /**
  * ENVOYE : SMS ordinaire confié au réseau. NON_CONFIRME : tout est parti, l'autre téléphone n'a pas accusé réception.
  * ILLISIBLE : reçu, mais chiffré avec une clé que ce téléphone n'a plus.
+ * CONFIE : déposé au serveur, des téléphones vont l'envoyer. RELAYE : ils ont tout envoyé.
  */
-enum class EtatMessage { ATTENTE, EN_COURS, RECU, NON_CONFIRME, NON_ENVOYE, ANNULE, ARRIVE, ENVOYE, ILLISIBLE }
+enum class EtatMessage { ATTENTE, EN_COURS, RECU, NON_CONFIRME, NON_ENVOYE, ANNULE, ARRIVE, ENVOYE, ILLISIBLE, CONFIE, RELAYE }
+
+/** Ce que le serveur annonce à propos d'un message confié. */
+enum class SuiviRelais { CONFIE, ENVOYE, RECU, REFUSE, EXPIRE }
 
 /** Ce qui est arrivé à un message après son envoi. */
 enum class Changement {
@@ -280,7 +288,21 @@ interface Evenements {
     /** Un contact vérifié n'a plus la même clé. */
     fun cleChangee(c: Contact) {}
     fun messageRecu(c: Contact, m: Message) {}
+    /** Un message déjà confié au serveur ne doit plus partir. */
+    fun relaisAnnule(id: ByteArray) {}
 }
+
+/** Ce que l'application sait de l'entourage. */
+interface Entourage {
+    /** La clé publique du serveur d'entraide, ou null s'il n'y en a pas. */
+    val serveur: ByteArray?
+
+    /** Vrai si ce numéro est dans le répertoire et que l'utilisateur ne l'a pas retiré de sa famille. */
+    fun estProche(numero: String): Boolean
+}
+
+/** Ce qui permet de prouver au serveur ce qu'un contact a écrit. */
+class Preuve(val idDepot: ByteArray, val contenu: ByteArray, val cle: ByteArray)
 
 class SmsSortant internal constructor(
     val numero: String,

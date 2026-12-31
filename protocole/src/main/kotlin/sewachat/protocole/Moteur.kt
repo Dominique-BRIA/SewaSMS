@@ -12,6 +12,7 @@ class Moteur(
     private val cles: Cles,
     private val horloge: () -> Long,
     private val evenements: Evenements = object : Evenements {},
+    private val entourage: Entourage? = null,
 ) {
     private val liens = HashMap<String, Pair<ByteArray, Lien?>>()
 
@@ -62,6 +63,7 @@ class Moteur(
         val n = c.copy(
             etat = etat, clePublique = cle, cleEnAttente = null, dateCle = horloge(), dateLiaison = horloge(), transport = transport,
             compteurReception = if (connue) c.compteurReception else compteur, moitieCode = if (connue) c.moitieCode else null,
+            attestation = if (connue) c.attestation else null, dateAttestation = if (connue) c.dateAttestation else 0,
         )
         s.enregistrer(n)
         illisibles -= c.numero
@@ -73,7 +75,8 @@ class Moteur(
         // Sans ancienne clé, rien n'était chiffré : les envois en cours continuent.
         if (c.clePublique == null) return
         for (t in s.transfertsDuContact(c.numero)) {
-            if (t.actif && t.sortant && !t.reponse) t.idMessage?.let { etatMessage(it, if (t.clair && t.prochain > 0) EtatMessage.NON_CONFIRME else EtatMessage.ATTENTE) }
+            if (t.actif && t.sortant && t.type == TypeTrame.RELAIS) t.idMessage?.let { etatMessage(it, EtatMessage.NON_ENVOYE) }
+            else if (t.actif && t.sortant && !t.reponse) t.idMessage?.let { etatMessage(it, if (t.clair && t.prochain > 0) EtatMessage.NON_CONFIRME else EtatMessage.ATTENTE) }
             s.effacerFragments(t.id)
         }
         s.supprimerTransferts(c.numero)
@@ -127,12 +130,12 @@ class Moteur(
 
     /** Un envoi terminé reste disponible : l'autre téléphone peut encore demander un SMS perdu. */
     private fun arreter(t: Transfert) {
-        if (t.etat == EtatTransfert.ENVOI || t.etat == EtatTransfert.A_PREPARER) abandonner(t)
+        if (t.etat == EtatTransfert.ENVOI || t.etat == EtatTransfert.A_PREPARER || t.type == TypeTrame.RELAIS && t.actif) abandonner(t)
     }
 
     /** L'autre téléphone doit avoir SewaSMS, et avoir reçu ce message par SewaSMS. */
     fun peutSupprimerPourTous(c: Contact, m: Message) = !m.recu && c.pret && !m.ordinaire &&
-        (!m.changement.supprime || m.changement.echec) && m.etat in listOf(EtatMessage.EN_COURS, EtatMessage.RECU, EtatMessage.NON_CONFIRME)
+        (!m.changement.supprime || m.changement.echec) && m.etat in listOf(EtatMessage.EN_COURS, EtatMessage.RECU, EtatMessage.NON_CONFIRME, EtatMessage.CONFIE, EtatMessage.RELAYE)
 
     fun nbSmsSuppression(c: Contact) = 1 + Parite.optimale(1, c.tauxPerte) + premierContact(c)
 
@@ -206,8 +209,40 @@ class Moteur(
         if (nonLus.isNotEmpty()) evenements.change()
     }
 
-    private fun envoyerCle(c: Contact, t: Transport, rang: Int) =
-        s.ajouter(Controle(numero = c.numero, transport = t, octets = Trame(TypeTrame.KEY, 0, rang, 0, cles.publique + quatre(c.compteurEnvoi)).octets()))
+    /** Une réponse part vers une clé connue : elle emporte aussi notre attestation, sans SMS de plus. */
+    private fun envoyerCle(c: Contact, t: Transport, rang: Int) {
+        val ajout = if (rang == 1) attestation(c) else null
+        s.ajouter(Controle(numero = c.numero, transport = t, octets = Trame(TypeTrame.KEY, 0, rang, 0, cles.publique + quatre(c.compteurEnvoi), ajout ?: ByteArray(0)).octets()))
+    }
+
+    // ------------------------------------------------------------------ Famille
+
+    /** Null si ce contact n'est pas un proche, ou s'il n'y a pas de serveur. */
+    private fun attestation(c: Contact): ByteArray? {
+        val cle = c.clePublique ?: return null
+        val serveur = entourage?.takeIf { it.estProche(c.numero) }?.serveur ?: return null
+        return LienServeur.duTelephone(cles, serveur)?.attester(cle, horloge())
+    }
+
+    /** Vrai s'il faut un SMS pour dire à ce proche qu'il peut faire relayer ses messages vers nous. */
+    fun attestationUtile(c: Contact) = c.pret && c.dateAttestation == 0L && c.telephone && entourage?.serveur != null && entourage.estProche(c.numero)
+
+    /** Envoie notre attestation par SMS, une seule fois. Avec Internet, l'application la dépose plutôt au serveur. */
+    fun attester(numero: String) = agir {
+        val c = s.contact(numero)?.takeIf { attestationUtile(it) } ?: return@agir
+        if (s.controles().any { it.numero == numero && Trame.lire(it.octets)?.type == TypeTrame.ATTESTATION }) return@agir
+        controle(numero, c.transport, TypeTrame.ATTESTATION, 0, 0, 0, attestation(c) ?: return@agir)
+    }
+
+    /** Notre attestation est arrivée au serveur par Internet : aucun SMS n'est nécessaire. */
+    fun attestationDeposee(numero: String) = agir {
+        s.contact(numero)?.let { if (it.dateAttestation == 0L) s.enregistrer(it.copy(dateAttestation = horloge())) }
+    }
+
+    private fun retenirAttestation(numero: String, a: ByteArray) {
+        val c = s.contact(numero)?.takeIf { it.peutEcrire } ?: return
+        if (c.attestation == null || lireQuatre(a, 0) > lireQuatre(c.attestation, 0)) s.enregistrer(c.copy(attestation = a))
+    }
 
     private fun recevoirCle(numero: String, transport: Transport, t: Trame, nomInconnu: (String) -> String) {
         val cle = t.donnees.copyOf(32)
@@ -233,6 +268,7 @@ class Moteur(
             c.peutEcrire && horloge() - c.dateLiaison < 30 * SECONDE -> return
             else -> lierEtRepondre(c, cle, compteur, transport)
         }
+        if (t.ajout.size >= LienServeur.TAILLE_ATTESTATION) retenirAttestation(numero, t.ajout.copyOf(LienServeur.TAILLE_ATTESTATION))
         expedierEnAttente(numero)
     }
 
@@ -345,11 +381,13 @@ class Moteur(
     /** Octets disponibles pour une image : B(K) = L K - 19, moins 2 pour rappeler le numéro de l'aperçu. */
     fun budget(c: Contact, mode: Mode, reponse: Boolean = false) = c.voie.capacite * mode.k - SURCOUT - if (reponse) 2 else 0
 
-    private fun expedier(c0: Contact, idMessage: Long, type: TypeTrame, format: Int, contenu: ByteArray, k: Int, reponse: Boolean = false) {
+    private fun expedier(
+        c0: Contact, idMessage: Long, type: TypeTrame, format: Int, contenu: ByteArray, k: Int, reponse: Boolean = false,
+        taille: Int = c0.voie.capacite, transport: Transport = c0.voie,
+    ) {
         // Relire le contact : son compteur a pu avancer.
         val c = s.contact(c0.numero) ?: return
         val l = (if (type.clair) Lien.ouvert else lien(c)) ?: return
-        val taille = c.voie.capacite
         val clair = ByteArray(taille * k - TAILLE_CODE)
         require(contenu.size + 3 <= clair.size) { "Contenu trop long" }
         clair[0] = format.toByte()
@@ -361,8 +399,8 @@ class Moteur(
         s.ajouter(
             Transfert(
                 numero = c.numero, idMessage = idMessage, sortant = true, type = type, reponse = reponse, compteur = compteur, k = k, taille = taille,
-                transport = c.voie, etat = EtatTransfert.ENVOI, bloc = l.sceller(type, compteur, k, clair),
-                objectif = k + secours(c, k), date = horloge(),
+                transport = transport, etat = EtatTransfert.ENVOI, bloc = l.sceller(type, compteur, k, clair),
+                objectif = k + if (type == TypeTrame.RELAIS) Entraide.parite(k) else secours(c, k), date = horloge(),
             ),
         )
         if (!reponse) s.message(idMessage)?.let { s.modifier(it.copy(compteur = compteur)) }
@@ -373,7 +411,7 @@ class Moteur(
         val m = s.message(idMessage) ?: return@agir
         val c = s.contact(m.numero)?.takeIf { it.peutComposer } ?: return@agir
         if (m.recu || m.changement.supprime || m.etat !in listOf(EtatMessage.NON_CONFIRME, EtatMessage.NON_ENVOYE, EtatMessage.ANNULE)) return@agir
-        val t = s.transfertsDuMessage(idMessage).lastOrNull { !it.reponse && it.bloc != null && !it.ordinaire }
+        val t = s.transfertsDuMessage(idMessage).lastOrNull { !it.reponse && it.bloc != null && !it.ordinaire && it.type != TypeTrame.RELAIS }
         if (t != null && t.transport == c.voie && (if (t.clair) t.prochain > 0 || !c.peutEcrire else c.pret)) {
             s.modifier(t.copy(etat = EtatTransfert.ENVOI, objectif = t.prochain + t.k + secours(c, t.k), nbRelances = 0, refus = 0))
         } else {
@@ -394,12 +432,114 @@ class Moteur(
 
     private fun abandonner(t: Transfert) {
         s.modifier(t.copy(etat = EtatTransfert.ANNULE, bloc = null))
-        if (t.prochain > 0) controle(t.numero, t.transport, TypeTrame.END, t.compteur, FIN_ENVOI, 0, ByteArray(0))
+        if (t.type == TypeTrame.RELAIS) {
+            if (t.prochain > 0) idDepot(t.numero, t.compteur, false)?.let { evenements.relaisAnnule(it) }
+        } else if (t.prochain > 0) controle(t.numero, t.transport, TypeTrame.END, t.compteur, FIN_ENVOI, 0, ByteArray(0))
     }
 
     private fun etatMessage(id: Long, e: EtatMessage) {
         val m = s.message(id) ?: return
         if (m.etat != e) s.modifier(m.copy(etat = e))
+    }
+
+    // ------------------------------------------------------------------ Entraide
+
+    /** Le format et le contenu d'un message, tels qu'ils voyagent dans son bloc chiffré. */
+    private fun contenu(m: Message): Pair<Int, ByteArray>? = when (m.genre) {
+        Genre.TEXTE -> FORMAT_TEXTE to m.texte.toByteArray()
+        Genre.VOIX -> m.image?.let { s.lireImage(it) }?.let { FORMAT_VOIX to it }
+        Genre.IMAGE -> m.image?.let { s.lireImage(it) }?.let {
+            (if (m.mode == Mode.APERCU) FORMAT_APERCU or ((m.modeMax?.ordinal ?: 0) shl 4) else FORMAT_DIRECTE) to it
+        }
+    }
+
+    private fun fragmentsRelayes(taille: Int, utile: Int) = (taille + SURCOUT + utile - 1) / utile
+
+    /** SMS que l'entraide devra envoyer pour ce message, ou null s'il est trop long pour être relayé. */
+    fun nbSmsRelais(m: Message): Int? = lire {
+        val k = fragmentsRelayes(contenu(m)?.second?.size ?: return@lire null, Marquage.UTILE)
+        if (k > Mode.DETAILLEE.k) null else k + Entraide.parite(k)
+    }
+
+    /** Seul un message destiné à un proche, et qui n'est pas arrivé, peut être confié. */
+    fun peutConfier(c: Contact, m: Message) = !m.recu && c.pret && c.attestation != null && !m.changement.supprime && entourage?.estProche(c.numero) == true &&
+        m.etat in listOf(EtatMessage.ATTENTE, EtatMessage.NON_ENVOYE, EtatMessage.NON_CONFIRME, EtatMessage.ANNULE)
+
+    /** Prépare un message pour l'entraide. Aucun SMS ne part de ce téléphone. [reduit] : l'opérateur bloque Secours 1. */
+    fun confier(idMessage: Long, reduit: Boolean = false): Boolean = agir {
+        val m = s.message(idMessage) ?: return@agir false
+        val c = s.contact(m.numero)?.takeIf { peutConfier(it, m) } ?: return@agir false
+        val (format, octets) = contenu(m) ?: return@agir false
+        val utile = if (reduit) Marquage.UTILE_REDUIT else Marquage.UTILE
+        val k = fragmentsRelayes(octets.size, utile)
+        if (k > Mode.DETAILLEE.k) return@agir false
+        for (t in s.transfertsDuMessage(idMessage)) if (t.actif && t.sortant) s.modifier(t.copy(etat = EtatTransfert.ANNULE, bloc = null))
+        s.modifier(m.copy(clair = false, etat = EtatMessage.ATTENTE))
+        expedier(c, idMessage, TypeTrame.RELAIS, format, octets, k, taille = utile, transport = if (reduit) Transport.SIMPLE else Transport.UNICODE)
+        true
+    }
+
+    /** Envois à déposer au serveur. Si [Transfert.prochain] n'est pas nul, le destinataire a demandé des SMS de plus. */
+    fun aConfier(): List<Transfert> = lire { s.transfertsActifs().filter { it.type == TypeTrame.RELAIS && it.sortant && it.etat == EtatTransfert.ENVOI && it.bloc != null } }
+
+    fun depot(idTransfert: Long): Depot? = lire {
+        val t = s.transfert(idTransfert)?.takeIf { it.type == TypeTrame.RELAIS && it.sortant } ?: return@lire null
+        val bloc = t.bloc ?: return@lire null
+        val c = s.contact(t.numero) ?: return@lire null
+        val l = lien(c) ?: return@lire null
+        // Le contenu est relu dans le bloc : le message a pu être modifié depuis.
+        val clair = l.relire(t.type, t.compteur, t.k, bloc) ?: return@lire null
+        val taille = ((clair[1].toInt() and 0xFF) shl 8) or (clair[2].toInt() and 0xFF)
+        val tid = (t.compteur and 0xFFFF).toInt()
+        Depot(
+            id = idDepot(l, t.compteur, false), destinataire = c.clePublique!!, k = t.k, aEnvoyer = t.k + Entraide.parite(t.k),
+            engagement = hmac(l.cleEngagement(t.compteur, false), byteArrayOf(clair[0]) + clair.copyOfRange(3, 3 + taille)),
+            fragments = List(2 * t.k + Entraide.parite(t.k)) { idx ->
+                Trame(TypeTrame.RELAIS, tid, idx, t.k, l.marquer(tid, idx, t.k, ReedSolomon.fragment(bloc, t.k, idx))).octets()
+            },
+        )
+    }
+
+    private fun idDepot(l: Lien, compteur: Long, recu: Boolean) = hmac(l.cleEngagement(compteur, recu), "SewaSMS depot".toByteArray()).copyOf(16)
+
+    private fun idDepot(numero: String, compteur: Long, recu: Boolean) = s.contact(numero)?.let { lien(it) }?.let { idDepot(it, compteur, recu) }
+
+    /** Ce que le serveur annonce à propos d'un message confié. */
+    fun suivre(idTransfert: Long, suivi: SuiviRelais) = agir {
+        val t = s.transfert(idTransfert)?.takeIf { it.type == TypeTrame.RELAIS && it.sortant && it.actif } ?: return@agir
+        val m = t.idMessage?.let { s.message(it) }
+        when (suivi) {
+            SuiviRelais.CONFIE -> {
+                s.modifier(t.copy(etat = EtatTransfert.ATTENTE, prochain = t.objectif, echeance = horloge() + 2 * JOUR))
+                if (m?.etat == EtatMessage.ATTENTE) etatMessage(m.id, EtatMessage.CONFIE)
+            }
+            SuiviRelais.ENVOYE -> if (m?.etat == EtatMessage.CONFIE) etatMessage(m.id, EtatMessage.RELAYE)
+            SuiviRelais.RECU -> {
+                s.modifier(t.copy(etat = EtatTransfert.TERMINE, bloc = null))
+                m?.let { etatMessage(it.id, EtatMessage.RECU) }
+            }
+            SuiviRelais.REFUSE, SuiviRelais.EXPIRE -> {
+                s.modifier(t.copy(etat = EtatTransfert.ECHEC, bloc = null))
+                m?.let { etatMessage(it.id, if (it.etat == EtatMessage.RELAYE) EtatMessage.NON_CONFIRME else EtatMessage.NON_ENVOYE) }
+            }
+        }
+    }
+
+    /** Pour signaler un message reçu par l'entraide. Null s'il a été reçu autrement, ou modifié depuis. */
+    fun preuve(idMessage: Long): Preuve? = lire {
+        val m = s.message(idMessage)?.takeIf { it.recu && it.changement == Changement.AUCUN && it.nette != EtatNette.OBTENUE } ?: return@lire null
+        val t = s.transfert(m.numero, false, m.compteur)?.takeIf { it.type == TypeTrame.RELAIS } ?: return@lire null
+        val l = s.contact(m.numero)?.let { lien(it) } ?: return@lire null
+        val (format, octets) = contenu(m) ?: return@lire null
+        Preuve(idDepot(l, t.compteur, true), byteArrayOf(format.toByte()) + octets, l.cleEngagement(t.compteur, true))
+    }
+
+    /** Le SMS vient du numéro d'un relais : seule la marque dit qui l'a écrit. */
+    private fun recevoirRelais(f: Trame) {
+        val donnees = Marquage.sansBourrage(f.donnees)
+        val (c, fragment) = s.contacts().filter { it.peutEcrire }
+            .mapNotNull { c -> lien(c)?.reconnaitre(f.tid, f.idx, f.k, donnees)?.let { c to it } }.singleOrNull() ?: return
+        recevoirFragment(c, lien(c)!!, c.transport, Trame(f.type, f.tid, f.idx, f.k, fragment))
     }
 
     // ------------------------------------------------------------------ Version nette
@@ -458,6 +598,7 @@ class Moteur(
     fun recevoir(numero: String, transport: Transport, octets: ByteArray, nomInconnu: (String) -> String = { it }) = agir {
         val t = Trame.lire(octets) ?: return@agir
         if (t.type == TypeTrame.KEY) return@agir recevoirCle(numero, transport, t, nomInconnu)
+        if (t.type == TypeTrame.RELAIS) return@agir recevoirRelais(t)
         if (t.type.clair) return@agir recevoirClair(numero, transport, t, nomInconnu)
         val connu = s.contact(numero)
         val c = connu?.takeIf { it.peutEcrire }
@@ -472,6 +613,7 @@ class Moteur(
             TypeTrame.TXT, TypeTrame.IMG, TypeTrame.VOIX -> recevoirFragment(c, l, transport, t)
             TypeTrame.TEST -> recevoirTest(c, l, transport, t)
             TypeTrame.BILAN -> recevoirBilan(c, l, t)
+            TypeTrame.ATTESTATION -> l.verifier(t.type, 0, t.idx, t.k, t.donnees)?.let { retenirAttestation(numero, it) }
             else -> {
                 // END parle d'un transfert de l'autre téléphone, les autres trames d'un transfert parti d'ici.
                 val compteur = completer(t.tid, if (t.type == TypeTrame.END) c.compteurReception else c.compteurEnvoi)
@@ -540,8 +682,8 @@ class Moteur(
             transport = transport, etat = EtatTransfert.RECEPTION, date = maintenant,
         ).let { it.copy(id = s.ajouter(it)) }
         if (t.etat == EtatTransfert.TERMINE) {
-            // L'accusé s'est sans doute perdu.
-            if (maintenant - t.derniereActivite > 20 * SECONDE) {
+            // L'accusé s'est sans doute perdu. Un SMS relayé peut arriver longtemps après les autres : il ne prouve rien.
+            if (t.type != TypeTrame.RELAIS && maintenant - t.derniereActivite > 20 * SECONDE) {
                 s.modifier(t.copy(derniereActivite = maintenant))
                 accuser(t, transport)
             }
@@ -573,7 +715,7 @@ class Moteur(
         val taille = ((clair[1].toInt() and 0xFF) shl 8) or (clair[2].toInt() and 0xFF)
         if (3 + taille > clair.size) return
         val contenu = clair.copyOfRange(3, 3 + taille)
-        if (t.type.vocal != (format and 0x0F == FORMAT_VOIX)) return
+        if (t.type != TypeTrame.RELAIS && t.type.vocal != (format and 0x0F == FORMAT_VOIX)) return
         // Sans chiffrement, seul un nouveau message est accepté : personne ne doit pouvoir modifier les nôtres.
         if (t.clair && (format and 0x0F) !in listOf(FORMAT_APERCU, FORMAT_DIRECTE, FORMAT_VOIX)) return
         val base = Message(numero = c.numero, recu = true, genre = Genre.IMAGE, etat = EtatMessage.ARRIVE, compteur = t.compteur, date = horloge(), lu = false, clair = t.clair)
@@ -637,14 +779,14 @@ class Moteur(
         if (t.etat != EtatTransfert.ATTENTE && t.etat != EtatTransfert.NON_CONFIRME) return
         if (horloge() - t.date > 7 * JOUR) return
         s.modifier(t.copy(derniereRequete = rang, etat = EtatTransfert.ENVOI, objectif = t.prochain + manque + 1, nbRelances = 0))
-        if (!t.reponse) t.idMessage?.let { etatMessage(it, EtatMessage.EN_COURS) }
+        if (!t.reponse && t.type != TypeTrame.RELAIS) t.idMessage?.let { etatMessage(it, EtatMessage.EN_COURS) }
     }
 
     private fun recevoirAccuse(c: Contact, t: Transfert, recus: Int, rangMax: Int) {
         if (t.etat == EtatTransfert.TERMINE || t.etat == EtatTransfert.ANNULE) return
         s.modifier(t.copy(etat = EtatTransfert.TERMINE, bloc = null))
         if (!t.reponse) t.idMessage?.let { etatMessage(it, EtatMessage.RECU) }
-        if (rangMax >= 8 && recus in 1..rangMax && t.prochain <= ReedSolomon.INDICES) {
+        if (t.type != TypeTrame.RELAIS && rangMax >= 8 && recus in 1..rangMax && t.prochain <= ReedSolomon.INDICES) {
             val p = 1 - recus.toDouble() / rangMax
             val n = s.contact(c.numero) ?: return
             s.enregistrer(n.copy(tauxPerte = (0.8 * n.tauxPerte + 0.2 * p).coerceIn(0.01, 0.3)))
@@ -674,6 +816,8 @@ class Moteur(
 
     /** Durée de silence après laquelle on redemande des fragments : 5 tau, 15 s au minimum, doublée à chaque relance. */
     private fun silence(t: Transfert, maintenant: Long): Long {
+        // Un relais envoie 20 SMS par heure au plus, et le serveur remplace lui-même les relais muets.
+        if (t.type == TypeTrame.RELAIS) return 10 * MINUTE shl minOf(t.nbRelances, RELANCES)
         val tau = if (t.recus > 0) (maintenant - t.date) / t.recus else 0
         return maxOf(15 * SECONDE, minOf(5 * tau, 2 * MINUTE)) shl minOf(t.nbRelances, RELANCES)
     }
@@ -732,7 +876,7 @@ class Moteur(
     /** Le prochain SMS à envoyer : d'abord les réponses, puis les textes, les photos et enfin les mesures. */
     fun prochainSms(): SmsSortant? = lire {
         s.controles().minByOrNull { it.id }?.let { return@lire SmsSortant(it.numero, it.transport, it.octets, controle = it.id) }
-        s.transfertsActifs().filter { it.etat == EtatTransfert.ENVOI && it.bloc != null }
+        s.transfertsActifs().filter { it.etat == EtatTransfert.ENVOI && it.bloc != null && it.type != TypeTrame.RELAIS }
             .minWithOrNull(compareBy({ it.type != TypeTrame.TXT }, { it.id }))?.let { t ->
                 if (t.ordinaire) return@lire SmsSortant(t.numero, t.transport, ByteArray(0), transfert = t.id, texte = String(t.bloc!!))
                 val idx = if (t.prochain < ReedSolomon.INDICES) t.prochain else (t.prochain - ReedSolomon.INDICES) % t.k
@@ -750,9 +894,11 @@ class Moteur(
             val c = s.controles().firstOrNull { it.id == id } ?: return@let
             if (!envoye && c.refus + 1 < REFUS) return@let s.modifier(c.copy(refus = c.refus + 1))
             s.supprimerControle(id)
-            if (Trame.lire(c.octets)?.type == TypeTrame.KEY) {
+            val trame = Trame.lire(c.octets)
+            if (trame?.type == TypeTrame.ATTESTATION && envoye) s.contact(c.numero)?.let { s.enregistrer(it.copy(dateAttestation = maintenant)) }
+            if (trame?.type == TypeTrame.KEY) {
                 s.contact(c.numero)?.let { k ->
-                    if (envoye) s.enregistrer(k.copy(dateCle = maintenant))
+                    if (envoye) s.enregistrer(k.copy(dateCle = maintenant, dateAttestation = if (trame.ajout.isEmpty()) k.dateAttestation else maintenant))
                     else {
                         s.enregistrer(k.copy(dateCle = -1, nbCles = if (k.etat == EtatContact.ATTENTE) maxOf(0, k.nbCles - 1) else k.nbCles))
                         signalerIllisible(k.numero)
@@ -809,7 +955,7 @@ class Moteur(
                 EtatTransfert.ATTENTE -> if (maintenant >= t.echeance) {
                     change = true
                     // Un téléphone qui n'est pas relié ne peut pas accuser réception : inutile d'insister.
-                    val seul = t.clair && s.contact(t.numero)?.peutEcrire != true
+                    val seul = t.type == TypeTrame.RELAIS || t.clair && s.contact(t.numero)?.peutEcrire != true
                     if (t.nbRelances == 0 && !seul) s.modifier(t.copy(etat = EtatTransfert.ENVOI, objectif = t.prochain + 1, nbRelances = 1))
                     else {
                         s.modifier(t.copy(etat = EtatTransfert.NON_CONFIRME))
